@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BOARD_W, BOARD_D, HALF_W, HALF_D, MAPS, SPECS, pickRandomMapKey, pickRandomSkinKey } from './config.js';
+import { MAPS, SPECS, pickRandomMapKey, pickRandomSkinKey } from './config.js';
 import { createSkyDome } from './shaders.js';
 import { createBoardSystem } from './board.js';
 import { buildPieceMesh, makePieceMaterial } from './pieces.js';
@@ -18,7 +18,7 @@ const btnSound = document.getElementById('btnSound');
 const btnToggleHp = document.getElementById('btnToggleHp');
 const btnToggleCinema = document.getElementById('btnToggleCinema');
 
-let ruleMode = 'smash'; // 'smash' | 'chess'
+let ruleMode = 'smash';
 let mapChoice = 'classic';
 let currentMapKey = 'classic';
 let skinChoice = 'marble';
@@ -26,7 +26,7 @@ let currentSkinKey = 'marble';
 let controlMode = 'pull';
 let oppMode = 'bot';
 let showHpBars = false;
-let cinemaMode = true; // по умолчанию ВКЛ
+let cinemaMode = true;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 260);
@@ -169,10 +169,14 @@ function syncToggles() {
     if (!p.alive) continue;
     p.hpPivot.visible = showHpBars && p.hp < p.maxHp;
   }
-  btnToggleHp.textContent = showHpBars ? 'Полоски HP: ВКЛ' : 'Полоски HP: ВЫКЛ';
-  btnToggleHp.classList.toggle('active', showHpBars);
-  btnToggleCinema.textContent = cinemaMode ? 'Кино-камера: ВКЛ' : 'Кино-камера: ВЫКЛ';
-  btnToggleCinema.classList.toggle('active', cinemaMode);
+  if (btnToggleHp) {
+    btnToggleHp.textContent = showHpBars ? 'Полоски HP: ВКЛ' : 'Полоски HP: ВЫКЛ';
+    btnToggleHp.classList.toggle('active', showHpBars);
+  }
+  if (btnToggleCinema) {
+    btnToggleCinema.textContent = cinemaMode ? 'Кино-камера: ВКЛ' : 'Кино-камера: ВЫКЛ';
+    btnToggleCinema.classList.toggle('active', cinemaMode);
+  }
 }
 
 function applyDamageVisuals(p, nx, nz, heavy) {
@@ -237,31 +241,36 @@ function initRound() {
 
   const backRow = buildBackRow(cols);
   const { pawns } = readPieceCounts();
-  const row0 = Math.min(rows - 1, rows - 2);
-  const row1 = Math.min(rows - 1, 1);
-  const pawnRow0 = Math.max(0, row0 - 1);
-  const pawnRow1 = Math.min(rows - 1, row1 + 1);
+  const occupied = new Set();
+  const placeUnique = (team, type, gx, gz) => {
+    const k = `${gx},${gz}`;
+    if (occupied.has(k)) return;
+    occupied.add(k);
+    const w = gridToWorld(gx, gz);
+    addPiece(team, type, w.x, w.z, gx, gz);
+  };
+
+  const backRow0 = rows - 1;
+  const pawnRow0 = Math.max(0, rows - 2);
+  const backRow1 = 0;
+  const pawnRow1 = Math.min(rows - 1, 1);
 
   if (ruleMode === 'chess') {
     for (let i = 0; i < cols; i++) {
-      const w0 = gridToWorld(i, row0);
-      const w1 = gridToWorld(i, row1);
-      addPiece(0, backRow[i], w0.x, w0.z, i, row0);
-      addPiece(1, backRow[i], w1.x, w1.z, i, row1);
+      placeUnique(0, backRow[i], i, backRow0);
+      placeUnique(1, backRow[i], i, backRow1);
     }
     const pCount = Math.min(cols, pawns);
     for (let i = 0; i < pCount; i++) {
       const gx = pCount === cols ? i : Math.floor((i + 0.5) * (cols / pCount));
-      const w0 = gridToWorld(gx, pawnRow0);
-      const w1 = gridToWorld(gx, pawnRow1);
-      addPiece(0, 'pawn', w0.x, w0.z, gx, pawnRow0);
-      addPiece(1, 'pawn', w1.x, w1.z, gx, pawnRow1);
+      placeUnique(0, 'pawn', gx, pawnRow0);
+      placeUnique(1, 'pawn', gx, pawnRow1);
     }
   } else {
     for (let i = 0; i < cols; i++) {
       const x = -halfW + (i + 0.5) * (boardW / cols);
-      addPiece(0, backRow[i], x, halfD - 1.05 * scale, i, row0);
-      addPiece(1, backRow[i], x, -halfD + 1.05 * scale, i, row1);
+      addPiece(0, backRow[i], x, halfD - 1.05 * scale, i, backRow0);
+      addPiece(1, backRow[i], x, -halfD + 1.05 * scale, i, backRow1);
     }
     const pCount = Math.max(0, pawns);
     for (let i = 0; i < pCount; i++) {
@@ -442,8 +451,8 @@ document.querySelectorAll('.opp-btn').forEach(b => b.onclick = () => { document.
 document.querySelectorAll('.map-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.map-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); mapChoice = b.dataset.map; resolveThemeForRound(); initRound(); });
 document.querySelectorAll('.skin-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.skin-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); skinChoice = b.dataset.skin; initRound(); });
 
-btnToggleHp.onclick = () => { showHpBars = !showHpBars; syncToggles(); };
-btnToggleCinema.onclick = () => { cinemaMode = !cinemaMode; if (!cinemaMode) { slowMoTimer = 0; cineZoom = 0; } syncToggles(); };
+if (btnToggleHp) btnToggleHp.onclick = () => { showHpBars = !showHpBars; syncToggles(); };
+if (btnToggleCinema) btnToggleCinema.onclick = () => { cinemaMode = !cinemaMode; if (!cinemaMode) { slowMoTimer = 0; cineZoom = 0; } syncToggles(); };
 document.getElementById('btnResetMenu').onclick = resetMenuToDefault;
 document.getElementById('btnMenuFlip').onclick = () => { manualYaw += Math.PI; };
 document.getElementById('btnMenuFs').onclick = async () => { menuEl.classList.add('hidden'); document.body.classList.remove('menu-open'); document.body.classList.add('cinema'); try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); } catch (_) {} };
