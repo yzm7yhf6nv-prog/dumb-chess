@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Шахматы для дебилов 3D — v13</title>
+  <title>Шахматы для дебилов 3D — v15</title>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
     html, body {
@@ -72,8 +72,8 @@
     #menu {
       position: fixed; inset: 0; z-index: 25;
       display: flex; align-items: center; justify-content: center; padding: 16px;
-      background: radial-gradient(circle at 50% 25%, rgba(30,41,59,0.55), rgba(4,5,10,0.92) 72%);
-      backdrop-filter: blur(10px);
+      background: radial-gradient(circle at 50% 25%, rgba(30,41,59,0.45), rgba(4,5,10,0.88) 75%);
+      backdrop-filter: blur(8px);
     }
     #menu.hidden { display: none; }
     .menu-card {
@@ -129,8 +129,8 @@
 
   <div id="menu">
     <div class="menu-card">
-      <h1 class="menu-title">Шахматы 3D · v13</h1>
-      <p class="menu-sub">Гироскоп всегда включён. Без лучей при посадке. Физика сцепления и скины под карты.</p>
+      <h1 class="menu-title">Шахматы 3D · v15</h1>
+      <p class="menu-sub">Полный набор механик: HP, следы, осколки, трещины, купол-фон, гироскоп всегда ON.</p>
 
       <div class="sec-label">Режим управления</div>
       <div class="grid-3">
@@ -147,10 +147,10 @@
 
       <div class="sec-label">Карта</div>
       <div class="grid-2">
-        <button class="map-btn active" data-map="classic">Классика<small>Мрамор и дерево</small></button>
-        <button class="map-btn" data-map="xmas">Новогодняя<small>Лёд, снег и иней</small></button>
-        <button class="map-btn" data-map="neon">Неон<small>Кибер-арена</small></button>
-        <button class="map-btn" data-map="ash">Пепел<small>Тлеющий камень</small></button>
+        <button class="map-btn active" data-map="classic">Классика<small>Тёплый нуар и мрамор</small></button>
+        <button class="map-btn" data-map="xmas">Новогодняя<small>Аврора, лёд и снег</small></button>
+        <button class="map-btn" data-map="neon">Неон<small>Кибер-купол и хром</small></button>
+        <button class="map-btn" data-map="ash">Пепел<small>Угли и багровый дым</small></button>
       </div>
 
       <div class="sec-label">Скин фигур</div>
@@ -196,64 +196,122 @@
   const BOARD_W = 8.2, BOARD_D = 10.6, HALF_W = BOARD_W / 2, HALF_D = BOARD_D / 2;
 
   const MAPS = {
-    classic: { bg: 0x06070c, fog: 0x06070c, lightA: 0xe2d4bc, lightB: 0x46342a, frame: 0x151822, rail: 0x2c231d, rim: 0xef4444, warm: 0xf59e0b, fx: 0xd97706, skin: 'marble', dampMul: 1.0, scatterMul: 0.55, snow: false },
-    xmas:    { bg: 0x05101c, fog: 0x061626, lightA: 0xdff6ff, lightB: 0x1b4332, frame: 0x0f2537, rail: 0x991b1b, rim: 0x38bdf8, warm: 0xbae6fd, fx: 0x7dd3fc, skin: 'ice',    dampMul: 1.38, scatterMul: 0.62, snow: true },
-    neon:    { bg: 0x05030d, fog: 0x070414, lightA: 0x22d3ee, lightB: 0x1e1b4b, frame: 0x0b0d1f, rail: 0x311042, rim: 0x22d3ee, warm: 0xf43f5e, fx: 0x38bdf8, skin: 'chrome', dampMul: 1.08, scatterMul: 0.52, snow: false },
-    ash:     { bg: 0x0b0707, fog: 0x0e0808, lightA: 0x57534e, lightB: 0x1c1917, frame: 0x1c1414, rail: 0x450a0a, rim: 0xf97316, warm: 0xdc2626, fx: 0x9a3412, skin: 'ash',    dampMul: 0.85, scatterMul: 0.48, snow: false }
+    classic: {
+      top: '#241815', mid: '#120d14', bot: '#06060a', glow: 'rgba(245,158,11,0.28)',
+      lightA: 0xe6d7be, lightB: 0x473328, frame: 0x1a1518, rim: 0xf97316, warm: 0xfbbf24, fx: 0xf59e0b,
+      skin: 'marble', dampMul: 1.0, scatterMul: 0.55, snow: false, embers: false
+    },
+    xmas: {
+      top: '#0b2d48', mid: '#091a2e', bot: '#040b14', glow: 'rgba(56,189,248,0.34)',
+      lightA: 0xdff6ff, lightB: 0x194238, frame: 0x132b42, rim: 0x38bdf8, warm: 0xfde047, fx: 0x7dd3fc,
+      skin: 'ice', dampMul: 1.38, scatterMul: 0.62, snow: true, embers: false
+    },
+    neon: {
+      top: '#260b3d', mid: '#0b0e29', bot: '#04040d', glow: 'rgba(34,211,238,0.30)',
+      lightA: 0x22d3ee, lightB: 0x1d1946, frame: 0x12152e, rim: 0x22d3ee, warm: 0xf43f5e, fx: 0x38bdf8,
+      skin: 'chrome', dampMul: 1.08, scatterMul: 0.52, snow: false, embers: false
+    },
+    ash: {
+      top: '#3b0d0c', mid: '#1a0909', bot: '#070405', glow: 'rgba(239,68,68,0.30)',
+      lightA: 0x6b625c, lightB: 0x1f1917, frame: 0x241414, rim: 0xef4444, warm: 0xf97316, fx: 0xf97316,
+      skin: 'ash', dampMul: 0.85, scatterMul: 0.48, snow: false, embers: true
+    }
   };
 
   let currentMapKey = 'classic';
   let skinChoice = 'auto';
-  let controlMode = 'pull'; // 'pull' | 'hands' | 'free'
-  let oppMode = 'bot';     // 'bot' | 'pvp'
+  let controlMode = 'pull';
+  let oppMode = 'bot';
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 160);
+  const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 220);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.32;
+  renderer.toneMappingExposure = 1.35;
   document.body.appendChild(renderer.domElement);
 
-  // Звук
-  let audioCtx = null, noiseBuf = null;
+  // Живой фон-купол
+  const skyCanvas = document.createElement('canvas'); skyCanvas.width = 512; skyCanvas.height = 512;
+  const skyCtx = skyCanvas.getContext('2d');
+  const skyTex = new THREE.CanvasTexture(skyCanvas);
+  const skyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(85, 32, 24),
+    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, depthWrite: false })
+  );
+  scene.add(skyDome);
+  function rebuildSky(m) {
+    const g = skyCtx.createLinearGradient(0, 0, 0, 512);
+    g.addColorStop(0, m.top); g.addColorStop(0.55, m.mid); g.addColorStop(1, m.bot);
+    skyCtx.fillStyle = g; skyCtx.fillRect(0, 0, 512, 512);
+    const rad = skyCtx.createRadialGradient(256, 210, 10, 256, 210, 230);
+    rad.addColorStop(0, m.glow); rad.addColorStop(1, 'rgba(0,0,0,0)');
+    skyCtx.fillStyle = rad; skyCtx.fillRect(0, 0, 512, 512);
+    skyTex.needsUpdate = true;
+  }
+
+  // Полный звук (саб, камень, звон, шум скольжения)
+  let audioCtx = null, noiseBuf = null, scrapeGain = null, scrapeFilter = null;
   function ensureAudio() {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === 'suspended') audioCtx.resume();
     if (!noiseBuf) {
-      noiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.45, audioCtx.sampleRate);
+      noiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.55, audioCtx.sampleRate);
       const d = noiseBuf.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (audioCtx.sampleRate * 0.16));
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (audioCtx.sampleRate * 0.18));
+      const src = audioCtx.createBufferSource();
+      src.buffer = noiseBuf; src.loop = true;
+      scrapeFilter = audioCtx.createBiquadFilter(); scrapeFilter.type = 'bandpass'; scrapeFilter.frequency.value = 650; scrapeFilter.Q.value = 2.4;
+      scrapeGain = audioCtx.createGain(); scrapeGain.gain.value = 0;
+      src.connect(scrapeFilter); scrapeFilter.connect(scrapeGain); scrapeGain.connect(audioCtx.destination); src.start();
     }
   }
   function playSound(kind, intensity, mass = 2) {
     try {
       ensureAudio();
       const now = audioCtx.currentTime, k = Math.max(0.08, Math.min(1, intensity));
-      const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
-      osc.type = kind === 'break' ? 'sawtooth' : 'sine';
-      const baseF = activeSkin() === 'ice' ? 420 : (kind === 'break' ? 120 : 95);
-      osc.frequency.setValueAtTime(baseF / Math.max(0.7, Math.min(1.4, mass / 2.2)), now);
-      osc.frequency.exponentialRampToValueAtTime(28, now + 0.24);
-      g.gain.setValueAtTime(0.42 * k, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-      osc.connect(g); g.connect(audioCtx.destination); osc.start(now); osc.stop(now + 0.26);
+      const isIce = activeSkin() === 'ice';
+      const sub = audioCtx.createOscillator(), subGain = audioCtx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime((isIce ? 420 : (kind === 'break' ? 128 : 104)) / Math.max(0.7, Math.min(1.4, mass / 2.2)), now);
+      sub.frequency.exponentialRampToValueAtTime(22, now + 0.28);
+      subGain.gain.setValueAtTime(0.55 * k, now); subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+      sub.connect(subGain); subGain.connect(audioCtx.destination); sub.start(now); sub.stop(now + 0.32);
+
+      const stone = audioCtx.createOscillator(), stoneGain = audioCtx.createGain();
+      stone.type = kind === 'break' ? 'sawtooth' : 'triangle';
+      stone.frequency.setValueAtTime(360 + k * 520, now); stone.frequency.exponentialRampToValueAtTime(60, now + 0.13);
+      stoneGain.gain.setValueAtTime(0.32 * k, now); stoneGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      stone.connect(stoneGain); stoneGain.connect(audioCtx.destination); stone.start(now); stone.stop(now + 0.15);
+
+      if (k > 0.35 || kind === 'break') {
+        const ring = audioCtx.createOscillator(), ringGain = audioCtx.createGain();
+        ring.type = 'sine'; ring.frequency.setValueAtTime(1220 + Math.random() * 480, now); ring.frequency.exponentialRampToValueAtTime(410, now + 0.18);
+        ringGain.gain.setValueAtTime(0.14 * k, now); ringGain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+        ring.connect(ringGain); ringGain.connect(audioCtx.destination); ring.start(now); ring.stop(now + 0.2);
+      }
     } catch (_) {}
   }
+  function updateScrapeSound(speedSum) {
+    if (!audioCtx || !scrapeGain || !scrapeFilter) return;
+    const target = Math.min(0.14, Math.max(0, (speedSum - 5) * 0.004));
+    scrapeGain.gain.setTargetAtTime(target, audioCtx.currentTime, 0.04);
+    scrapeFilter.frequency.setTargetAtTime(460 + Math.min(1800, speedSum * 48), audioCtx.currentTime, 0.05);
+  }
 
-  // Свет (без лучей при посадке)
-  scene.add(new THREE.HemisphereLight(0xe2e8f0, 0x1a1025, 0.98));
-  const keyLight = new THREE.DirectionalLight(0xfff1dc, 2.05);
+  // Свет
+  scene.add(new THREE.HemisphereLight(0xf1f5f9, 0x1e1b2e, 1.05));
+  const keyLight = new THREE.DirectionalLight(0xfff1dc, 2.15);
   keyLight.position.set(6, 17, 8); keyLight.castShadow = true; keyLight.shadow.mapSize.set(1024, 1024);
   const sd = 10.5;
   keyLight.shadow.camera.left = -sd; keyLight.shadow.camera.right = sd; keyLight.shadow.camera.top = sd; keyLight.shadow.camera.bottom = -sd;
   scene.add(keyLight);
-  const rimLight = new THREE.PointLight(0xef4444, 1.9, 36); rimLight.position.set(-7, 6, -7); scene.add(rimLight);
-  const warmLight = new THREE.PointLight(0xf59e0b, 1.7, 36); warmLight.position.set(7, 6, 7); scene.add(warmLight);
+  const rimLight = new THREE.PointLight(0xf97316, 2.2, 38); rimLight.position.set(-7, 6, -7); scene.add(rimLight);
+  const warmLight = new THREE.PointLight(0xfbbf24, 2.0, 38); warmLight.position.set(7, 6, 7); scene.add(warmLight);
 
-  // Мягкие текстуры эффектов (без лучей)
   function makeRadialTex(innerColor, midColor) {
     const c = document.createElement('canvas'); c.width = 128; c.height = 128;
     const ctx = c.getContext('2d');
@@ -263,7 +321,8 @@
     return new THREE.CanvasTexture(c);
   }
   const smokeTex = makeRadialTex('rgba(226,232,240,0.52)', 'rgba(148,163,184,0.16)');
-  const frostTex = makeRadialTex('rgba(186,230,253,0.68)', 'rgba(56,189,248,0.2)');
+  const frostTex = makeRadialTex('rgba(186,230,253,0.72)', 'rgba(56,189,248,0.22)');
+  const emberTex = makeRadialTex('rgba(254,215,170,0.9)', 'rgba(239,68,68,0.35)');
   const ringTex = (() => {
     const c = document.createElement('canvas'); c.width = 128; c.height = 128;
     const ctx = c.getContext('2d');
@@ -275,34 +334,50 @@
 
   function activeSkin() { return skinChoice === 'auto' ? MAPS[currentMapKey].skin : skinChoice; }
 
-  function makePieceMaterial(team, skinKey) {
+  const crackTexCache = {};
+  function getCrackTexture(skinKey, team, stage) {
+    const key = `${skinKey}_${team}_${stage}`;
+    if (crackTexCache[key]) return crackTexCache[key];
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    const grad = ctx.createLinearGradient(0, 0, 256, 0);
     if (skinKey === 'ice') {
-      return new THREE.MeshPhysicalMaterial({
-        color: team === 0 ? 0xdff6ff : 0x0284c7,
-        roughness: 0.12, metalness: 0.05, transmission: 0.45,
-        thickness: 0.9, clearcoat: 1.0, clearcoatRoughness: 0.08
-      });
+      if (team === 0) { grad.addColorStop(0, '#7dd3fc'); grad.addColorStop(0.45, '#f0f9ff'); grad.addColorStop(1, '#38bdf8'); }
+      else { grad.addColorStop(0, '#0369a1'); grad.addColorStop(0.45, '#38bdf8'); grad.addColorStop(1, '#0c4a6e'); }
+    } else if (skinKey === 'chrome') {
+      if (team === 0) { grad.addColorStop(0, '#94a3b8'); grad.addColorStop(0.5, '#f8fafc'); grad.addColorStop(1, '#64748b'); }
+      else { grad.addColorStop(0, '#1e1b4b'); grad.addColorStop(0.5, '#4338ca'); grad.addColorStop(1, '#09090b'); }
+    } else if (skinKey === 'ash') {
+      if (team === 0) { grad.addColorStop(0, '#57534e'); grad.addColorStop(0.5, '#a8a29e'); grad.addColorStop(1, '#292524'); }
+      else { grad.addColorStop(0, '#1c1917'); grad.addColorStop(0.5, '#44403c'); grad.addColorStop(1, '#0c0a09'); }
+    } else {
+      if (team === 0) { grad.addColorStop(0, '#c4b59e'); grad.addColorStop(0.4, '#fbf6ec'); grad.addColorStop(1, '#a7977e'); }
+      else { grad.addColorStop(0, '#10141f'); grad.addColorStop(0.4, '#3d455c'); grad.addColorStop(1, '#090c14'); }
     }
-    if (skinKey === 'chrome') {
-      return new THREE.MeshStandardMaterial({
-        color: team === 0 ? 0xe2e8f0 : 0x1e1b4b,
-        roughness: 0.18, metalness: 0.88
-      });
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, 256, 256);
+    if (stage > 0) {
+      ctx.strokeStyle = skinKey === 'ice' ? 'rgba(255,255,255,0.92)' : (skinKey === 'ash' ? 'rgba(251,146,60,0.92)' : (team === 0 ? 'rgba(38,20,12,0.92)' : 'rgba(251,113,133,0.92)'));
+      ctx.lineWidth = 1.6 + stage * 0.95;
+      for (let i = 0; i < stage * 8; i++) {
+        let x = ((i * 73 + 29) % 228) + 14, y = ((i * 119 + 41) % 228) + 14;
+        ctx.beginPath(); ctx.moveTo(x, y);
+        for (let s = 0; s < 4 + stage; s++) { x += Math.sin(i * 17 + s * 5) * 16; y += Math.cos(i * 13 + s * 7) * 18; ctx.lineTo(x, y); }
+        ctx.stroke();
+      }
     }
-    if (skinKey === 'ash') {
-      return new THREE.MeshStandardMaterial({
-        color: team === 0 ? 0x78716c : 0x1c1917,
-        roughness: 0.82, metalness: 0.15,
-        emissive: team === 0 ? 0x451a03 : 0x2a0505, emissiveIntensity: 0.35
-      });
-    }
-    return new THREE.MeshStandardMaterial({
-      color: team === 0 ? 0xf5efe4 : 0x1e2433,
-      roughness: 0.34, metalness: 0.15
-    });
+    const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    crackTexCache[key] = tex; return tex;
   }
 
-  // Текстура доски
+  function makePieceMaterial(team, skinKey, stage = 0) {
+    const map = getCrackTexture(skinKey, team, stage);
+    if (skinKey === 'ice') return new THREE.MeshPhysicalMaterial({ map, roughness: 0.14, metalness: 0.06, clearcoat: 1.0, clearcoatRoughness: 0.08, transparent: true, opacity: 0.92 });
+    if (skinKey === 'chrome') return new THREE.MeshStandardMaterial({ map, roughness: 0.2, metalness: 0.85 });
+    if (skinKey === 'ash') return new THREE.MeshStandardMaterial({ map, roughness: 0.82, metalness: 0.15, emissive: stage > 1 ? 0x7c2d12 : 0x2a0505, emissiveIntensity: 0.35 + stage * 0.15 });
+    return new THREE.MeshStandardMaterial({ map, roughness: 0.34, metalness: 0.16 });
+  }
+
+  // Текстура доски + следы торможения + кратеры
   const boardCanvas = document.createElement('canvas'); boardCanvas.width = 1024; boardCanvas.height = 1280;
   const boardCtx = boardCanvas.getContext('2d');
   const boardTex = new THREE.CanvasTexture(boardCanvas);
@@ -321,53 +396,55 @@
     const u = (x / BOARD_W + 0.5) * boardCanvas.width, v = (z / BOARD_D + 0.5) * boardCanvas.height;
     const r = rad * (boardCanvas.width / BOARD_W);
     const g = boardCtx.createRadialGradient(u, v, r * 0.1, u, v, r);
-    g.addColorStop(0, 'rgba(8,10,14,0.65)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    g.addColorStop(0, 'rgba(8,10,14,0.68)'); g.addColorStop(1, 'rgba(0,0,0,0)');
     boardCtx.fillStyle = g; boardCtx.beginPath(); boardCtx.arc(u, v, r, 0, Math.PI * 2); boardCtx.fill();
     boardTex.needsUpdate = true;
   }
+  function stampSkid(x1, z1, x2, z2) {
+    const u1 = (x1 / BOARD_W + 0.5) * boardCanvas.width, v1 = (z1 / BOARD_D + 0.5) * boardCanvas.height;
+    const u2 = (x2 / BOARD_W + 0.5) * boardCanvas.width, v2 = (z2 / BOARD_D + 0.5) * boardCanvas.height;
+    boardCtx.save();
+    boardCtx.strokeStyle = activeSkin() === 'ice' ? 'rgba(224,242,254,0.28)' : 'rgba(18,12,10,0.22)';
+    boardCtx.lineWidth = 6; boardCtx.lineCap = 'round';
+    boardCtx.beginPath(); boardCtx.moveTo(u1, v1); boardCtx.lineTo(u2, v2); boardCtx.stroke();
+    boardCtx.restore(); boardTex.needsUpdate = true;
+  }
 
   const boardGroup = new THREE.Group(); scene.add(boardGroup);
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x151822, roughness: 0.45, metalness: 0.35 });
-  const baseSlab = new THREE.Mesh(new THREE.BoxGeometry(BOARD_W + 1.2, 0.72, BOARD_D + 1.2), frameMat);
-  baseSlab.position.y = -0.38; baseSlab.receiveShadow = true; boardGroup.add(baseSlab);
-  const boardMat = new THREE.MeshStandardMaterial({ map: boardTex, roughness: 0.48, metalness: 0.12 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x1a1518, roughness: 0.45, metalness: 0.35 });
+  const baseSlab = new THREE.Mesh(new THREE.BoxGeometry(BOARD_W + 0.7, 0.55, BOARD_D + 0.7), frameMat);
+  baseSlab.position.y = -0.32; baseSlab.receiveShadow = true; boardGroup.add(baseSlab);
+  const boardMat = new THREE.MeshStandardMaterial({ map: boardTex, roughness: 0.45, metalness: 0.12 });
   const boardSurface = new THREE.Mesh(new THREE.BoxGeometry(BOARD_W, 0.14, BOARD_D), boardMat);
   boardSurface.position.y = -0.02; boardSurface.receiveShadow = true; boardGroup.add(boardSurface);
-  const railMat = new THREE.MeshStandardMaterial({ color: 0x2c231d, roughness: 0.42, metalness: 0.28 });
-  const sideGeo = new THREE.BoxGeometry(0.42, 0.48, BOARD_D + 0.8);
-  const leftRail = new THREE.Mesh(sideGeo, railMat); leftRail.position.set(-HALF_W - 0.21, 0.16, 0); leftRail.castShadow = true; boardGroup.add(leftRail);
-  const rightRail = new THREE.Mesh(sideGeo, railMat); rightRail.position.set(HALF_W + 0.21, 0.16, 0); rightRail.castShadow = true; boardGroup.add(rightRail);
 
   // Прицел натяга
   const knightAimGroup = new THREE.Group(); knightAimGroup.visible = false;
-  const kLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0x38bdf8 }));
-  kLine.position.y = 0.08;
   const kDot = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.3, 16), new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide }));
   kDot.rotation.x = -Math.PI / 2; kDot.position.y = 0.09;
-  knightAimGroup.add(kLine); knightAimGroup.add(kDot); boardGroup.add(knightAimGroup);
+  knightAimGroup.add(kDot); boardGroup.add(knightAimGroup);
   const trajDots = [];
   for (let i = 0; i < 12; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), new THREE.MeshBasicMaterial({ color: 0x94a3b8 })); m.visible = false; boardGroup.add(m); trajDots.push(m); }
 
-  // Снег
-  const snowList = [];
-  function buildSnow(enabled) {
-    for (const s of snowList) boardGroup.remove(s.sprite); snowList.length = 0;
-    if (!enabled) return;
-    for (let i = 0; i < 44; i++) {
-      const mat = new THREE.SpriteMaterial({ map: frostTex, color: 0xe0f2fe, transparent: true, opacity: 0.55, depthWrite: false });
-      const sp = new THREE.Sprite(mat); const sz = 0.16 + Math.random() * 0.22; sp.scale.set(sz, sz, 1);
-      sp.position.set((Math.random() - 0.5) * 14, Math.random() * 9, (Math.random() - 0.5) * 16);
-      boardGroup.add(sp); snowList.push({ sprite: sp, speedY: 1.1 + Math.random() * 1.4, phase: Math.random() * 6.28 });
+  const ambientList = [];
+  function rebuildAmbient(m) {
+    for (const a of ambientList) boardGroup.remove(a.sprite); ambientList.length = 0;
+    const count = m.snow ? 48 : (m.embers ? 36 : 0);
+    if (!count) return;
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.SpriteMaterial({ map: m.snow ? frostTex : emberTex, color: m.snow ? 0xe0f2fe : 0xfb923c, transparent: true, opacity: m.snow ? 0.6 : 0.7, depthWrite: false });
+      const sp = new THREE.Sprite(mat); const sz = m.snow ? (0.18 + Math.random() * 0.22) : (0.14 + Math.random() * 0.18);
+      sp.scale.set(sz, sz, 1); sp.position.set((Math.random() - 0.5) * 16, Math.random() * 9, (Math.random() - 0.5) * 18);
+      boardGroup.add(sp); ambientList.push({ sprite: sp, vy: m.snow ? -(1.1 + Math.random() * 1.4) : (0.8 + Math.random() * 1.3), phase: Math.random() * 6.28, isSnow: m.snow });
     }
   }
 
-  // Эффекты (мягкая волна + дым/иней, без лучей)
+  // Эффекты (без золотого луча при приземлении)
   const vfxList = [], MAX_VFX = 64;
   function spawnSoftFX(x, z, power = 1) {
-    const isIce = activeSkin() === 'ice';
-    const col = MAPS[currentMapKey].fx;
+    const skin = activeSkin(), col = MAPS[currentMapKey].fx;
     if (vfxList.length < MAX_VFX) {
-      const wMat = new THREE.MeshBasicMaterial({ map: ringTex, color: col, transparent: true, opacity: 0.65, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+      const wMat = new THREE.MeshBasicMaterial({ map: ringTex, color: col, transparent: true, opacity: 0.68, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
       const wave = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4), wMat);
       wave.rotation.x = -Math.PI / 2; wave.position.set(x, 0.11, z); boardGroup.add(wave);
       vfxList.push({ mesh: wave, mat: wMat, type: 'wave', life: 0.36, maxLife: 0.36, maxScale: 1.4 + power * 1.6 });
@@ -375,27 +452,32 @@
     const puffs = Math.min(5, 2 + Math.round(power * 2));
     for (let i = 0; i < puffs && vfxList.length < MAX_VFX; i++) {
       const a = Math.random() * Math.PI * 2, spd = 1.0 + Math.random() * 2.0 * power;
-      const sMat = new THREE.SpriteMaterial({ map: isIce ? frostTex : smokeTex, color: isIce ? 0xbae6fd : 0xcbd5e1, transparent: true, opacity: 0.42, depthWrite: false });
+      const sMat = new THREE.SpriteMaterial({ map: skin === 'ice' ? frostTex : (skin === 'ash' ? emberTex : smokeTex), color: skin === 'ice' ? 0xbae6fd : 0xcbd5e1, transparent: true, opacity: 0.44, depthWrite: false });
       const sp = new THREE.Sprite(sMat); sp.position.set(x, 0.3, z); const sz = 0.8 + Math.random() * 0.8; sp.scale.setScalar(sz);
-      boardGroup.add(sp);
-      vfxList.push({ mesh: sp, mat: sMat, type: 'smoke', vx: Math.cos(a) * spd, vy: 0.8 + Math.random() * 1.1, vz: Math.sin(a) * spd, life: 0.5, maxLife: 0.5 });
+      boardGroup.add(sp); vfxList.push({ mesh: sp, mat: sMat, type: 'smoke', vx: Math.cos(a) * spd, vy: 0.8 + Math.random() * 1.1, vz: Math.sin(a) * spd, life: 0.5, maxLife: 0.5 });
     }
   }
 
-  // Осколки
+  // Осколки (летающие + остающиеся на доске)
   const shardGeo = new THREE.TetrahedronGeometry(0.25, 0);
-  const flyingShards = [], MAX_FLYING = 40;
+  const flyingShards = [], restingShards = [], MAX_FLYING = 48, MAX_RESTING = 40;
   function spawnShard(x, y, z, team, dirX, dirZ, count, power) {
     const len = Math.hypot(dirX, dirZ) || 1, ndx = dirX / len, ndz = dirZ / len;
-    const mat = makePieceMaterial(team, activeSkin());
+    const mat = makePieceMaterial(team, activeSkin(), 2);
     for (let i = 0; i < count; i++) {
       while (flyingShards.length >= MAX_FLYING) boardGroup.remove(flyingShards.shift().mesh);
       const m = new THREE.Mesh(shardGeo, mat);
-      m.scale.setScalar(0.32 + Math.random() * 0.45);
-      m.position.set(x, y + 0.25, z); boardGroup.add(m);
+      m.scale.setScalar(0.34 + Math.random() * 0.45); m.position.set(x, y + 0.25, z); boardGroup.add(m);
       const ang = (Math.random() - 0.5) * Math.PI * 1.6, sp = (2.6 + Math.random() * 5.2) * power;
-      flyingShards.push({ mesh: m, vx: (ndx * 0.5 + Math.cos(ang) * 0.5) * sp, vy: 2.8 + Math.random() * 4.8 * power, vz: (ndz * 0.5 + Math.sin(ang) * 0.5) * sp, rx: (Math.random() - 0.5) * 16, ry: (Math.random() - 0.5) * 16, rz: (Math.random() - 0.5) * 16, life: 0.9 });
+      flyingShards.push({ mesh: m, team, vx: (ndx * 0.5 + Math.cos(ang) * 0.5) * sp, vy: 2.8 + Math.random() * 4.8 * power, vz: (ndz * 0.5 + Math.sin(ang) * 0.5) * sp, rx: (Math.random() - 0.5) * 16, ry: (Math.random() - 0.5) * 16, rz: (Math.random() - 0.5) * 16, bounces: 0, life: 0.95 });
     }
+  }
+  function keepRestingShard(mesh, team) {
+    boardGroup.remove(mesh);
+    const m = new THREE.Mesh(mesh.geometry, makePieceMaterial(team, activeSkin(), 1));
+    m.position.set(mesh.position.x, 0.08, mesh.position.z); m.rotation.set(0.15, Math.random() * 6, 0.15); m.scale.copy(mesh.scale).multiplyScalar(0.8);
+    boardGroup.add(m); restingShards.push(m);
+    if (restingShards.length > MAX_RESTING) boardGroup.remove(restingShards.shift());
   }
 
   function latheProfile(pts) { return new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), 20); }
@@ -408,7 +490,7 @@
   };
 
   function buildPieceMesh(type, team) {
-    const mat = makePieceMaterial(team, activeSkin());
+    const mat = makePieceMaterial(team, activeSkin(), 0);
     const g = new THREE.Group();
     if (type === 'knight') {
       const base = new THREE.Mesh(latheProfile([[0,0],[0.52,0],[0.47,0.2],[0.34,0.45],[0,0.45]]), mat); base.castShadow = true; g.add(base);
@@ -421,16 +503,40 @@
         const h = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.12), mat); h.position.y = 1.99; g.add(h);
       }
     }
-    return { group: g, mat };
+    // HP-бар над фигурой
+    const hpPivot = new THREE.Group(); hpPivot.position.set(0, 2.32, 0);
+    const frame = new THREE.Mesh(new THREE.PlaneGeometry(1.04, 0.14), new THREE.MeshBasicMaterial({ color: 0x090d16, side: THREE.DoubleSide }));
+    const border = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.19), new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide })); border.position.z = -0.01;
+    const fillMat = new THREE.MeshBasicMaterial({ color: 0x4ade80, side: THREE.DoubleSide });
+    const fill = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 0.09), fillMat); fill.position.z = 0.01;
+    hpPivot.add(border); hpPivot.add(frame); hpPivot.add(fill); hpPivot.visible = false; g.add(hpPivot);
+    return { group: g, mat, hpPivot, fill, fillMat };
+  }
+
+  function applyCrackStage(p) {
+    const ratio = Math.max(0, p.hp / p.maxHp);
+    const stage = ratio > 0.78 ? 0 : ratio > 0.52 ? 1 : ratio > 0.25 ? 2 : 3;
+    if (stage !== p.crackStage) {
+      p.crackStage = stage;
+      const newMat = makePieceMaterial(p.team, activeSkin(), stage);
+      p.mesh.traverse(obj => { if (obj.isMesh && !obj.parent?.userData?.isHp) obj.material = newMat; });
+      p.mat = newMat;
+    }
+    if (ratio < 0.99 && p.alive) {
+      p.hpPivot.visible = true;
+      p.fill.scale.x = Math.max(0.02, ratio);
+      p.fill.position.x = -(1 - ratio) * 0.49;
+      p.fillMat.color.setHex(ratio > 0.5 ? 0x4ade80 : (ratio > 0.25 ? 0xfacc15 : 0xef4444));
+    }
   }
 
   const SPECS = {
-    king:   { name: 'Король · тяжёлый',  r: 0.54, mass: 6.2, hp: 145, speed: 7.4,  bounce: 0.38, grip: 5.5,  maxThrow: 8.5,  dmgOut: 1.65, damp: 0.09 },
-    rook:   { name: 'Ладья · таран',     r: 0.47, mass: 5.6, hp: 125, speed: 8.8,  bounce: 0.36, grip: 6.8,  maxThrow: 10.2, dmgOut: 1.75, damp: 0.11 },
-    queen:  { name: 'Ферзь · массивный', r: 0.48, mass: 4.1, hp: 98,  speed: 9.2,  bounce: 0.50, grip: 9.2,  maxThrow: 12.2, dmgOut: 1.45, damp: 0.15 },
-    knight: { name: 'Конь · прыжок «Г»', r: 0.44, mass: 2.5, hp: 76,  speed: 9.5,  bounce: 0.62, grip: 12.5, maxThrow: 14.5, dmgOut: 1.15, damp: 0.20 },
-    bishop: { name: 'Слон · рикошет',    r: 0.44, mass: 1.9, hp: 66,  speed: 10.2, bounce: 0.72, grip: 14.5, maxThrow: 16.0, dmgOut: 0.90, damp: 0.24 },
-    pawn:   { name: 'Пешка · лёгкая',    r: 0.39, mass: 1.0, hp: 48,  speed: 10.8, bounce: 0.58, grip: 17.5, maxThrow: 17.5, dmgOut: 0.62, damp: 0.26 },
+    king:   { name: 'Король · шоквейв',   r: 0.54, mass: 6.2, hp: 145, speed: 7.4,  bounce: 0.38, grip: 5.5,  maxThrow: 8.5,  dmgOut: 1.65, damp: 0.09 },
+    rook:   { name: 'Ладья · таран',      r: 0.47, mass: 5.6, hp: 125, speed: 8.8,  bounce: 0.36, grip: 6.8,  maxThrow: 10.2, dmgOut: 1.75, damp: 0.11 },
+    queen:  { name: 'Ферзь · взрыв',      r: 0.48, mass: 4.1, hp: 98,  speed: 9.2,  bounce: 0.50, grip: 9.2,  maxThrow: 12.2, dmgOut: 1.45, damp: 0.15 },
+    knight: { name: 'Конь · прыжок «Г»',  r: 0.44, mass: 2.5, hp: 76,  speed: 9.5,  bounce: 0.62, grip: 12.5, maxThrow: 14.5, dmgOut: 1.15, damp: 0.20 },
+    bishop: { name: 'Слон · рикошет',     r: 0.44, mass: 1.9, hp: 66,  speed: 10.2, bounce: 0.72, grip: 14.5, maxThrow: 16.0, dmgOut: 0.90, damp: 0.24 },
+    pawn:   { name: 'Пешка · быстрый',    r: 0.39, mass: 1.0, hp: 48,  speed: 10.8, bounce: 0.58, grip: 17.5, maxThrow: 17.5, dmgOut: 0.62, damp: 0.26 },
   };
 
   let turn = 0, score = [0, 0], combo = 0;
@@ -438,7 +544,6 @@
   let flip = { active: false, t: 0, dur: 0.8, fromY: 0, toY: 0, curY: 0 };
   let camPushX = 0, camPushZ = 0, camShake = 0;
 
-  // Гироскоп / параллакс всегда включён
   let gyroAsked = false, parallaxX = 0, parallaxZ = 0, targetParallaxX = 0, targetParallaxZ = 0;
   function onDeviceOrientation(e) {
     targetParallaxX = Math.max(-0.065, Math.min(0.065, -(e.gamma || 0) * 0.0014));
@@ -455,22 +560,25 @@
 
   function applyMap(key) {
     currentMapKey = key; const m = MAPS[key];
-    scene.background = new THREE.Color(m.bg); scene.fog = new THREE.FogExp2(m.fog, 0.015);
-    frameMat.color.setHex(m.frame); railMat.color.setHex(m.rail);
-    rimLight.color.setHex(m.rim); warmLight.color.setHex(m.warm);
-    boardMat.roughness = key === 'xmas' ? 0.18 : 0.48;
-    buildSnow(m.snow); resetBoardTexture();
+    rebuildSky(m); frameMat.color.setHex(m.frame); rimLight.color.setHex(m.rim); warmLight.color.setHex(m.warm);
+    boardMat.roughness = key === 'xmas' ? 0.18 : 0.45; rebuildAmbient(m); resetBoardTexture();
   }
 
-  function clearAll() { for (const p of pieces) boardGroup.remove(p.mesh); pieces = []; for (const s of flyingShards) boardGroup.remove(s.mesh); flyingShards.length = 0; resetBoardTexture(); }
+  function clearAll() {
+    for (const p of pieces) boardGroup.remove(p.mesh); pieces = [];
+    for (const s of flyingShards) boardGroup.remove(s.mesh); flyingShards.length = 0;
+    for (const s of restingShards) boardGroup.remove(s); restingShards.length = 0;
+    resetBoardTexture();
+  }
 
   function addPiece(team, type, x, z) {
     const s = SPECS[type], b = buildPieceMesh(type, team);
     b.group.position.set(x, 0, z); boardGroup.add(b.group);
     pieces.push({
-      team, type, mesh: b.group, mat: b.mat, x, z, targetX: x, targetZ: z, y: 0, vx: 0, vy: 0, vz: 0,
+      team, type, mesh: b.group, mat: b.mat, hpPivot: b.hpPivot, fill: b.fill, fillMat: b.fillMat, crackStage: 0,
+      x, z, lastSkidX: x, lastSkidZ: z, targetX: x, targetZ: z, y: 0, vx: 0, vy: 0, vz: 0,
       falling: false, fallRotX: 0, fallRotZ: 0, isKnightJump: false, jumpPhase: 0, jumpStartX: 0, jumpStartZ: 0, jumpEndX: 0, jumpEndZ: 0,
-      tiltX: 0, tiltZ: 0, vTiltX: 0, vTiltZ: 0, r: s.r, mass: s.mass, hp: s.hp, bounce: s.bounce, grip: s.grip, maxThrow: s.maxThrow, dmgOut: s.dmgOut, damp: s.damp, speed: s.speed, alive: true, grabbed: false
+      tiltX: 0, tiltZ: 0, r: s.r, mass: s.mass, hp: s.hp, maxHp: s.hp, bounce: s.bounce, grip: s.grip, maxThrow: s.maxThrow, dmgOut: s.dmgOut, damp: s.damp, speed: s.speed, alive: true, grabbed: false
     });
   }
 
@@ -479,20 +587,17 @@
     p.alive = false; p.mesh.visible = false; combo++;
     comboPop.textContent = `x${combo}`; comboPop.style.opacity = combo > 1 ? '1' : '0';
     setTimeout(() => { comboPop.style.opacity = '0'; }, 850);
-    hitstop = Math.max(hitstop, 0.05);
-    playSound('break', 0.9, p.mass);
-    stampScar(p.x, p.z, p.type === 'king' ? 1.1 : 0.72);
-    spawnSoftFX(p.x, p.z, p.type === 'king' ? 1.7 : 1.2);
-    spawnShard(p.x, 0.4, p.z, p.team, nx, nz, p.type === 'king' ? 12 : 8, 1.0);
-    camShake = Math.max(camShake, 0.52);
+    hitstop = Math.max(hitstop, p.type === 'king' ? 0.09 : 0.05);
+    playSound('break', 0.95, p.mass);
+    stampScar(p.x, p.z, p.type === 'king' ? 1.15 : 0.75);
+    spawnSoftFX(p.x, p.z, p.type === 'king' ? 1.8 : 1.25);
+    spawnShard(p.x, 0.4, p.z, p.team, nx, nz, p.type === 'king' ? 14 : 9, 1.1);
+    camPushX += nx * 0.45; camPushZ += nz * 0.45; camShake = Math.max(camShake, 0.58);
   }
 
   function updateUI() {
     scoreEl.textContent = `${score[0]}:${score[1]}`;
-    if (!gameOver) {
-      if (controlMode === 'free') statusEl.textContent = 'Свободный';
-      else statusEl.textContent = turn === 0 ? 'Белые' : (oppMode === 'bot' ? 'Бот' : 'Чёрные');
-    }
+    if (!gameOver) statusEl.textContent = controlMode === 'free' ? 'Свободный' : (turn === 0 ? 'Белые' : (oppMode === 'bot' ? 'Бот' : 'Чёрные'));
   }
 
   function initRound() {
@@ -505,7 +610,6 @@
     updateUI();
   }
 
-  // Управление (Натяг / Руки / Свободный)
   const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.4);
   let activePiece = null, pullStart = { x: 0, y: 0 }, pullCur = { x: 0, y: 0 }, lastHit = null, lastTimePtr = 0, throwVx = 0, throwVz = 0;
 
@@ -599,7 +703,8 @@
         p.isKnightJump = true; p.jumpPhase = 0; p.jumpStartX = p.x; p.jumpStartZ = p.z;
         p.jumpEndX = Math.max(-HALF_W + p.r, Math.min(HALF_W - p.r, endX)); p.jumpEndZ = Math.max(-HALF_D + p.r, Math.min(HALF_D - p.r, endZ));
       } else {
-        const dist = px || 1; p.vx = (dx / dist) * ratio * p.speed; p.vz = (dz / dist) * ratio * p.speed;
+        const dist = px || 1, mul = p.type === 'rook' ? 1.15 : 1.0;
+        p.vx = (dx / dist) * ratio * p.speed * mul; p.vz = (dz / dist) * ratio * p.speed * mul;
       }
       playSound('clack', 0.5, p.mass); waitingTurn = true; turnTimer = 0; return;
     }
@@ -615,7 +720,7 @@
   document.querySelectorAll('.mode-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.mode-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); controlMode = b.dataset.mode; });
   document.querySelectorAll('.opp-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.opp-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); oppMode = b.dataset.opp; });
   document.querySelectorAll('.map-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.map-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); applyMap(b.dataset.map); });
-  document.querySelectorAll('.skin-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.skin-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); skinChoice = b.dataset.skin; });
+  document.querySelectorAll('.skin-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.skin-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); skinChoice = b.dataset.skin; initRound(); });
   btnPlay.onclick = () => { menuEl.classList.add('hidden'); document.body.classList.remove('menu-open'); initRound(); };
   btnMenu.onclick = () => { menuEl.classList.remove('hidden'); document.body.classList.add('menu-open'); };
   btnOverlayMenu.onclick = () => { overlay.style.display = 'none'; menuEl.classList.remove('hidden'); document.body.classList.add('menu-open'); };
@@ -629,8 +734,7 @@
     const s = bots[Math.floor(Math.random() * bots.length)], t = users[Math.floor(Math.random() * users.length)];
     const dx = t.x - s.x, dz = t.z - s.z, d = Math.hypot(dx, dz) || 1;
     const sp = Math.min(s.maxThrow * 0.72, 7.5 + Math.random() * 4.5);
-    s.vx = (dx / d) * sp; s.vz = (dz / d) * sp;
-    waitingTurn = true; turnTimer = 0;
+    s.vx = (dx / d) * sp; s.vz = (dz / d) * sp; waitingTurn = true; turnTimer = 0;
   }
 
   function startFlip() { flip.active = true; flip.t = 0; flip.fromY = flip.curY; flip.toY = flip.curY + Math.PI; }
@@ -648,15 +752,15 @@
       if (u >= 1) { flip.active = false; flip.curY = flip.toY % (Math.PI * 2); updateUI(); }
     }
 
-    // Гироскоп всегда активен
     parallaxX += (targetParallaxX - parallaxX) * Math.min(1, dt * 6);
     parallaxZ += (targetParallaxZ - parallaxZ) * Math.min(1, dt * 6);
     boardGroup.rotation.set(parallaxZ, flip.curY, parallaxX);
     rimLight.position.x = -7 + parallaxX * 45; warmLight.position.x = 7 + parallaxX * 45;
 
-    for (const s of snowList) {
-      s.phase += dt * 1.4; s.sprite.position.y -= s.speedY * dt; s.sprite.position.x += Math.sin(s.phase) * 0.4 * dt;
-      if (s.sprite.position.y < -0.5) s.sprite.position.y = 8.5;
+    for (const a of ambientList) {
+      a.phase += dt * 1.4; a.sprite.position.y += a.vy * dt; a.sprite.position.x += Math.sin(a.phase) * 0.45 * dt;
+      if (a.isSnow && a.sprite.position.y < -0.5) a.sprite.position.y = 8.5;
+      if (!a.isSnow && a.sprite.position.y > 8.5) a.sprite.position.y = -0.3;
     }
 
     if (activePiece && activePiece.grabbed && activePiece.alive) {
@@ -674,9 +778,8 @@
       if (t >= 1) { p.isKnightJump = false; p.y = 0; spawnSoftFX(p.x, p.z, 1.4); playSound('break', 0.8, p.mass); }
     }
 
-    // Физика сцепления и ограничение цепного разлёта
     const mapCfg = MAPS[currentMapKey];
-    const subSteps = 2, subDt = dt / subSteps; let moving = 0;
+    const subSteps = 2, subDt = dt / subSteps; let moving = 0, speedSum = 0;
     for (let s = 0; s < subSteps; s++) {
       for (const p of pieces) {
         if (!p.alive || p.falling || p.grabbed || p.isKnightJump) continue;
@@ -701,9 +804,7 @@
             if (!b.grabbed) { b.x += nx * ov * (a.mass / tot) * 0.75; b.z += nz * ov * (a.mass / tot) * 0.75; }
             const vn = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
             if (vn < -1.1) {
-              // Подавляем эффект «взрыва всей кучи»
-              const kScatter = mapCfg.scatterMul;
-              const imp = Math.min(9.5, -(1 + Math.min(a.bounce, b.bounce) * 0.45) * vn / (1 / a.mass + 1 / b.mass) * kScatter);
+              const imp = Math.min(9.5, -(1 + Math.min(a.bounce, b.bounce) * 0.45) * vn / (1 / a.mass + 1 / b.mass) * mapCfg.scatterMul);
               if (!a.grabbed) { a.vx -= (imp / a.mass) * nx * 0.65; a.vz -= (imp / a.mass) * nz * 0.65; }
               if (!b.grabbed) { b.vx += (imp / b.mass) * nx * 0.65; b.vz += (imp / b.mass) * nz * 0.65; }
               if (s === 0 && Math.abs(vn) > 2.2) {
@@ -711,9 +812,11 @@
                 spawnSoftFX(cx, cz, Math.min(1.3, Math.abs(vn) / 9));
                 spawnShard(cx, 0.3, cz, a.team, nx, nz, 2, 0.65);
                 playSound('clack', Math.min(1, Math.abs(vn) / 12), Math.max(a.mass, b.mass));
+                camShake = Math.max(camShake, Math.min(0.45, Math.abs(vn) / 22));
                 if (a.team !== b.team) {
                   a.hp -= Math.abs(vn) * 1.9 * (b.mass / a.mass) * b.dmgOut;
                   b.hp -= Math.abs(vn) * 1.9 * (a.mass / b.mass) * a.dmgOut;
+                  applyCrackStage(a); applyCrackStage(b);
                   if (a.hp <= 0) shatterPiece(a, -nx, -nz);
                   if (b.hp <= 0) shatterPiece(b, nx, nz);
                 }
@@ -733,23 +836,31 @@
         if (p.y < -11) { p.alive = false; p.mesh.visible = false; }
         continue;
       }
-      const sp = Math.hypot(p.vx, p.vz);
+      const sp = Math.hypot(p.vx, p.vz); speedSum += sp;
+      if (sp > 3.2 && Math.hypot(p.x - p.lastSkidX, p.z - p.lastSkidZ) > 0.55) { stampSkid(p.lastSkidX, p.lastSkidZ, p.x, p.z); p.lastSkidX = p.x; p.lastSkidZ = p.z; }
       if (sp < 0.18 && !p.grabbed) { p.vx = 0; p.vz = 0; } else if (!p.grabbed) moving++;
       if (!p.grabbed && !p.isKnightJump && p.y > 0) p.y = Math.max(0, p.y - 12 * dt);
       p.mesh.position.set(p.x, p.y, p.z);
+      if (p.hpPivot.visible) p.hpPivot.lookAt(camera.position);
     }
+    updateScrapeSound(speedSum);
 
     for (let i = flyingShards.length - 1; i >= 0; i--) {
       const d = flyingShards[i]; d.vy -= 24 * dt;
       d.mesh.position.x += d.vx * dt; d.mesh.position.y += d.vy * dt; d.mesh.position.z += d.vz * dt;
+      if (d.mesh.position.y < 0.12 && Math.abs(d.mesh.position.x) <= HALF_W && Math.abs(d.mesh.position.z) <= HALF_D && d.bounces < 1) {
+        d.mesh.position.y = 0.12; d.vy = Math.abs(d.vy) * 0.4; d.vx *= 0.6; d.vz *= 0.6; d.bounces++;
+      } else if (d.bounces >= 1 && d.life < 0.45) {
+        keepRestingShard(d.mesh, d.team); flyingShards.splice(i, 1); continue;
+      }
       d.mesh.rotation.x += d.rx * dt; d.mesh.rotation.y += d.ry * dt; d.mesh.rotation.z += d.rz * dt;
       d.life -= dt; if (d.life <= 0 || d.mesh.position.y < -13) { boardGroup.remove(d.mesh); flyingShards.splice(i, 1); }
     }
 
     for (let i = vfxList.length - 1; i >= 0; i--) {
       const v = vfxList[i]; v.life -= dt; const t = 1 - v.life / v.maxLife;
-      if (v.type === 'wave') { v.mesh.scale.setScalar(1 + t * v.maxScale); v.mat.opacity = (1 - t) * 0.62; }
-      else { v.mesh.position.x += v.vx * dt; v.mesh.position.y += v.vy * dt; v.mesh.position.z += v.vz * dt; v.mesh.scale.multiplyScalar(1 + dt * 1.4); v.mat.opacity = (1 - t) * 0.42; }
+      if (v.type === 'wave') { v.mesh.scale.setScalar(1 + t * v.maxScale); v.mat.opacity = (1 - t) * 0.65; }
+      else { v.mesh.position.x += v.vx * dt; v.mesh.position.y += v.vy * dt; v.mesh.position.z += v.vz * dt; v.mesh.scale.multiplyScalar(1 + dt * 1.4); v.mat.opacity = (1 - t) * 0.44; }
       if (v.life <= 0) { boardGroup.remove(v.mesh); v.mat.dispose(); vfxList.splice(i, 1); }
     }
 
