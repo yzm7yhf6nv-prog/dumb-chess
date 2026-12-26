@@ -15,6 +15,8 @@ const menuEl = document.getElementById('menu');
 const overlay = document.getElementById('overlay');
 const winText = document.getElementById('winText');
 const btnSound = document.getElementById('btnSound');
+const btnToggleHp = document.getElementById('btnToggleHp');
+const btnToggleCinema = document.getElementById('btnToggleCinema');
 
 let ruleMode = 'smash'; // 'smash' | 'chess'
 let mapChoice = 'classic';
@@ -23,6 +25,8 @@ let skinChoice = 'marble';
 let currentSkinKey = 'marble';
 let controlMode = 'pull';
 let oppMode = 'bot';
+let showHpBars = false;
+let cinemaMode = true; // по умолчанию ВКЛ
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 260);
@@ -69,16 +73,31 @@ const trajDots = Array.from({ length: 12 }, () => { const m = new THREE.Mesh(new
 let turn = 0, score = [0, 0], combo = 0, pieces = [], waitingTurn = false, turnTimer = 0, gameOver = false, botTimer = 0, hitstop = 0;
 let manualYaw = 0;
 let camPushX = 0, camPushZ = 0, camShake = 0, boardDip = 0;
+let slowMoTimer = 0, slowMoScale = 1, cineFocusX = 0, cineFocusZ = 0, cineZoom = 0, cineLookX = 0, cineLookZ = 0;
 let gyroAsked = false, parallaxX = 0, parallaxZ = 0, targetParallaxX = 0, targetParallaxZ = 0;
 let selectedChessPiece = null;
 
+function isPvpFlatBoard() {
+  return oppMode === 'pvp' && controlMode !== 'free';
+}
+
 function isContrastMismatch() {
+  if (isPvpFlatBoard()) return false;
   return (currentMapKey === 'xmas' && currentSkinKey === 'ash') || (currentMapKey === 'ash' && currentSkinKey === 'ice');
 }
 
+function triggerCinemaImpact(x, z, heavy = false) {
+  if (!cinemaMode) return;
+  cineFocusX = x * 0.42;
+  cineFocusZ = z * 0.42;
+  cineZoom = Math.max(cineZoom, heavy ? 3.4 : 1.7);
+  slowMoTimer = Math.max(slowMoTimer, heavy ? 0.52 : 0.24);
+  slowMoScale = heavy ? 0.34 : 0.56;
+}
+
 function onDeviceOrientation(e) {
-  targetParallaxX = Math.max(-0.14, Math.min(0.14, -(e.gamma || 0) * 0.0028));
-  targetParallaxZ = Math.max(-0.12, Math.min(0.12, ((e.beta || 45) - 45) * 0.0024));
+  targetParallaxX = Math.max(-0.1, Math.min(0.1, -(e.gamma || 0) * 0.002));
+  targetParallaxZ = Math.max(-0.08, Math.min(0.08, ((e.beta || 45) - 45) * 0.0017));
 }
 
 async function initGyroAlways() {
@@ -98,15 +117,31 @@ function readGridSettings() {
 }
 
 function readPieceCounts() {
-  const readCnt = (id, def) => Math.max(0, Math.min(6, parseInt(document.getElementById(id)?.value ?? def, 10) || 0));
-  const backExtra = [
-    ...Array(readCnt('cntRook', 2)).fill('rook'),
-    ...Array(readCnt('cntKnight', 2)).fill('knight'),
-    ...Array(readCnt('cntBishop', 2)).fill('bishop'),
-    ...Array(readCnt('cntQueen', 1)).fill('queen')
-  ];
-  const pawns = readCnt('cntPawn', 6);
-  return { backExtra, pawns };
+  const readCnt = (id, def) => Math.max(0, Math.min(8, parseInt(document.getElementById(id)?.value ?? def, 10) || 0));
+  const queens = readCnt('cntQueen', 1);
+  const rooks = readCnt('cntRook', 2);
+  const knights = readCnt('cntKnight', 2);
+  const bishops = readCnt('cntBishop', 2);
+  const pawns = readCnt('cntPawn', 8);
+  const isStandard = queens === 1 && rooks === 2 && knights === 2 && bishops === 2 && pawns === 8;
+  return { queens, rooks, knights, bishops, pawns, isStandard };
+}
+
+function buildBackRow(cols) {
+  const { queens, rooks, knights, bishops, isStandard } = readPieceCounts();
+  if (cols === 8 && isStandard) {
+    return ['rook', 'knight', 'bishop', 'queen', 'king', 'bishop', 'knight', 'rook'];
+  }
+  const pool = [
+    ...Array(rooks).fill('rook'),
+    ...Array(knights).fill('knight'),
+    ...Array(bishops).fill('bishop'),
+    ...Array(queens).fill('queen')
+  ].slice(0, Math.max(0, cols - 1));
+  const mid = Math.floor(pool.length / 2);
+  pool.splice(mid, 0, 'king');
+  while (pool.length < cols) pool.push('pawn');
+  return pool.slice(0, cols);
 }
 
 function addPiece(team, type, x, z, gx = 0, gz = 0) {
@@ -129,6 +164,17 @@ function gridToWorld(gx, gz) {
   };
 }
 
+function syncToggles() {
+  for (const p of pieces) {
+    if (!p.alive) continue;
+    p.hpPivot.visible = showHpBars && p.hp < p.maxHp;
+  }
+  btnToggleHp.textContent = showHpBars ? 'Полоски HP: ВКЛ' : 'Полоски HP: ВЫКЛ';
+  btnToggleHp.classList.toggle('active', showHpBars);
+  btnToggleCinema.textContent = cinemaMode ? 'Кино-камера: ВКЛ' : 'Кино-камера: ВЫКЛ';
+  btnToggleCinema.classList.toggle('active', cinemaMode);
+}
+
 function applyDamageVisuals(p, nx, nz, heavy) {
   const ratio = Math.max(0, p.hp / p.maxHp), stage = ratio > 0.78 ? 0 : ratio > 0.52 ? 1 : ratio > 0.25 ? 2 : 3;
   if (stage !== p.crackStage) { p.crackStage = stage; const m = makePieceMaterial(p.team, currentSkinKey, stage); for (const part of p.parts) part.material = m; }
@@ -139,7 +185,8 @@ function applyDamageVisuals(p, nx, nz, heavy) {
   }
   if (ratio < 0.99 && p.alive) {
     p.scarMesh.visible = true; p.scarMesh.position.set(nx * 0.32, 0.55 + (1 - ratio) * 0.5, nz * 0.32); p.scarMesh.scale.setScalar(0.55 + (1 - ratio) * 0.85);
-    p.hpPivot.visible = true; p.fill.scale.x = Math.max(0.02, ratio); p.fill.position.x = -(1 - ratio) * 0.49;
+    p.hpPivot.visible = showHpBars;
+    p.fill.scale.x = Math.max(0.02, ratio); p.fill.position.x = -(1 - ratio) * 0.49;
     p.fillMat.color.setHex(ratio > 0.5 ? 0x4ade80 : (ratio > 0.25 ? 0xfacc15 : 0xef4444));
   }
 }
@@ -149,14 +196,15 @@ function shatterPiece(p, nx, nz) {
   p.alive = false; p.mesh.visible = false; combo++;
   comboPop.textContent = `x${combo}`; comboPop.style.opacity = combo > 1 ? '1' : '0';
   setTimeout(() => { comboPop.style.opacity = '0'; }, 900);
-  hitstop = Math.max(hitstop, p.type === 'king' ? 0.11 : 0.06);
-  boardDip = Math.max(boardDip, p.type === 'king' ? 0.34 : 0.18);
+  hitstop = Math.max(hitstop, p.type === 'king' ? 0.09 : 0.045);
+  boardDip = Math.max(boardDip, p.type === 'king' ? 0.32 : 0.16);
+  triggerCinemaImpact(p.x, p.z, true);
   fx.playSound('break', 1.0, p.mass, currentSkinKey);
   boardSys.stampCrackAndHole(p.x, p.z, p.type === 'king' ? 1.35 : 0.9, true, currentSkinKey);
   fx.spawnSoftFX(p.x, p.z, p.type === 'king' ? 2.1 : 1.45, currentMapKey, currentSkinKey);
   for (const part of p.parts) fx.spawnShard(p.x, part.position.y, p.z, p.team, nx, nz, 1, 1.25, currentSkinKey, part.geometry);
   fx.spawnShard(p.x, 0.4, p.z, p.team, nx, nz, p.type === 'king' ? 16 : 10, 1.25, currentSkinKey);
-  camPushX += nx * 0.6; camPushZ += nz * 0.6; camShake = Math.max(camShake, 0.72);
+  camPushX += nx * 0.55; camPushZ += nz * 0.55; camShake = Math.max(camShake, 0.65);
 }
 
 function updateUI() {
@@ -184,47 +232,78 @@ function initRound() {
   resolveThemeForRound();
 
   const { boardW, boardD, halfW, halfD } = boardSys.getMetrics();
-  waitingTurn = false; gameOver = false; turn = 0; botTimer = 0; hitstop = 0; combo = 0; boardDip = 0;
+  waitingTurn = false; gameOver = false; turn = 0; botTimer = 0; hitstop = 0; combo = 0; boardDip = 0; slowMoTimer = 0; cineZoom = 0;
   knightAimGroup.visible = false; selectRing.visible = false; powerBarWrap.style.opacity = '0'; overlay.style.display = 'none';
 
-  const { backExtra, pawns } = readPieceCounts();
-  const backRow = ['rook', ...backExtra.slice(0, Math.max(0, cols - 2)), 'king'];
-  if (backRow.length < cols) {
-    const mid = Math.floor(backRow.length / 2);
-    while (backRow.length < cols) backRow.splice(mid, 0, 'pawn');
-  }
+  const backRow = buildBackRow(cols);
+  const { pawns } = readPieceCounts();
+  const row0 = Math.min(rows - 1, rows - 2);
+  const row1 = Math.min(rows - 1, 1);
+  const pawnRow0 = Math.max(0, row0 - 1);
+  const pawnRow1 = Math.min(rows - 1, row1 + 1);
 
   if (ruleMode === 'chess') {
     for (let i = 0; i < cols; i++) {
-      const t = backRow[i] || 'rook';
-      const w0 = gridToWorld(i, rows - 2);
-      const w1 = gridToWorld(i, 1);
-      addPiece(0, t, w0.x, w0.z, i, rows - 2);
-      addPiece(1, t, w1.x, w1.z, i, 1);
+      const w0 = gridToWorld(i, row0);
+      const w1 = gridToWorld(i, row1);
+      addPiece(0, backRow[i], w0.x, w0.z, i, row0);
+      addPiece(1, backRow[i], w1.x, w1.z, i, row1);
     }
     const pCount = Math.min(cols, pawns);
     for (let i = 0; i < pCount; i++) {
-      const gx = Math.floor((i + 0.5) * (cols / pCount));
-      const w0 = gridToWorld(gx, rows - 3);
-      const w1 = gridToWorld(gx, 2);
-      addPiece(0, 'pawn', w0.x, w0.z, gx, rows - 3);
-      addPiece(1, 'pawn', w1.x, w1.z, gx, 2);
+      const gx = pCount === cols ? i : Math.floor((i + 0.5) * (cols / pCount));
+      const w0 = gridToWorld(gx, pawnRow0);
+      const w1 = gridToWorld(gx, pawnRow1);
+      addPiece(0, 'pawn', w0.x, w0.z, gx, pawnRow0);
+      addPiece(1, 'pawn', w1.x, w1.z, gx, pawnRow1);
     }
   } else {
     for (let i = 0; i < cols; i++) {
-      const t = backRow[i] || 'rook';
       const x = -halfW + (i + 0.5) * (boardW / cols);
-      addPiece(0, t, x, halfD - 1.05 * scale, i, rows - 2);
-      addPiece(1, t, x, -halfD + 1.05 * scale, i, 1);
+      addPiece(0, backRow[i], x, halfD - 1.05 * scale, i, row0);
+      addPiece(1, backRow[i], x, -halfD + 1.05 * scale, i, row1);
     }
     const pCount = Math.max(0, pawns);
     for (let i = 0; i < pCount; i++) {
       const x = -halfW + (i + 1) * (boardW / (pCount + 1));
-      addPiece(0, 'pawn', x, halfD - 2.45 * scale, Math.min(cols - 1, i), rows - 3);
-      addPiece(1, 'pawn', x, -halfD + 2.45 * scale, Math.min(cols - 1, i), 2);
+      addPiece(0, 'pawn', x, halfD - 2.45 * scale, Math.min(cols - 1, i), pawnRow0);
+      addPiece(1, 'pawn', x, -halfD + 2.45 * scale, Math.min(cols - 1, i), pawnRow1);
     }
   }
+  syncToggles();
   updateUI();
+}
+
+function resetMenuToDefault() {
+  ruleMode = 'smash';
+  controlMode = 'pull';
+  oppMode = 'bot';
+  mapChoice = 'classic';
+  skinChoice = 'marble';
+  showHpBars = false;
+  cinemaMode = true;
+  manualYaw = 0;
+
+  document.getElementById('cfgCols').value = '8';
+  document.getElementById('cfgRows').value = '10';
+  document.getElementById('cfgScale').value = '1';
+  document.getElementById('cntQueen').value = '1';
+  document.getElementById('cntRook').value = '2';
+  document.getElementById('cntKnight').value = '2';
+  document.getElementById('cntBishop').value = '2';
+  document.getElementById('cntPawn').value = '8';
+
+  const setActive = (sel, attr, val) => {
+    document.querySelectorAll(sel).forEach(b => b.classList.toggle('active', b.dataset[attr] === val));
+  };
+  setActive('.rule-btn', 'rule', ruleMode);
+  setActive('.mode-btn', 'mode', controlMode);
+  setActive('.opp-btn', 'opp', oppMode);
+  setActive('.map-btn', 'map', mapChoice);
+  setActive('.skin-btn', 'skin', skinChoice);
+
+  syncToggles();
+  initRound();
 }
 
 function isChessMoveLegal(p, gx, gz) {
@@ -363,6 +442,12 @@ document.querySelectorAll('.opp-btn').forEach(b => b.onclick = () => { document.
 document.querySelectorAll('.map-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.map-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); mapChoice = b.dataset.map; resolveThemeForRound(); initRound(); });
 document.querySelectorAll('.skin-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.skin-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); skinChoice = b.dataset.skin; initRound(); });
 
+btnToggleHp.onclick = () => { showHpBars = !showHpBars; syncToggles(); };
+btnToggleCinema.onclick = () => { cinemaMode = !cinemaMode; if (!cinemaMode) { slowMoTimer = 0; cineZoom = 0; } syncToggles(); };
+document.getElementById('btnResetMenu').onclick = resetMenuToDefault;
+document.getElementById('btnMenuFlip').onclick = () => { manualYaw += Math.PI; };
+document.getElementById('btnMenuFs').onclick = async () => { menuEl.classList.add('hidden'); document.body.classList.remove('menu-open'); document.body.classList.add('cinema'); try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); } catch (_) {} };
+
 btnSound.onclick = () => {
   const nextMuted = !fx.isMuted();
   fx.setMuted(nextMuted);
@@ -383,17 +468,26 @@ function animate(now) {
   requestAnimationFrame(animate);
   const rawDt = Math.min(0.033, (now - lastTime) / 1000); lastTime = now;
   if (hitstop > 0) { hitstop -= rawDt; renderer.render(scene, camera); return; }
-  const dt = rawDt;
-  sky.uniforms.uTime.value += dt;
-  impactLight.intensity *= Math.pow(0.002, dt); boardDip *= Math.pow(0.015, dt);
+
+  if (slowMoTimer > 0) {
+    slowMoTimer = Math.max(0, slowMoTimer - rawDt);
+  }
+  const timeMul = (cinemaMode && slowMoTimer > 0) ? slowMoScale : 1;
+  const dt = rawDt * timeMul;
+
+  sky.uniforms.uTime.value += rawDt;
+  impactLight.intensity *= Math.pow(0.002, rawDt); boardDip *= Math.pow(0.015, rawDt);
   boardSys.updateAmbient(dt);
 
-  parallaxX += (targetParallaxX - parallaxX) * Math.min(1, dt * 6);
-  parallaxZ += (targetParallaxZ - parallaxZ) * Math.min(1, dt * 6);
-  boardGroup.position.y = -boardDip;
+  const flatBoard = isPvpFlatBoard();
+  const targetX = flatBoard ? 0 : targetParallaxX;
+  const targetZ = flatBoard ? 0 : targetParallaxZ;
+  parallaxX += (targetX - parallaxX) * Math.min(1, rawDt * 6);
+  parallaxZ += (targetZ - parallaxZ) * Math.min(1, rawDt * 6);
+  boardGroup.position.y = flatBoard ? 0 : -boardDip;
   boardGroup.rotation.set(parallaxZ, manualYaw, parallaxX);
 
-  const contrastShiver = isContrastMismatch() ? Math.sin(now * 0.045) * 0.045 : 0;
+  const contrastShiver = isContrastMismatch() ? Math.sin(now * 0.045) * 0.035 : 0;
 
   if (activePiece && activePiece.grabbed && activePiece.alive) {
     const k = Math.min(1, dt * activePiece.grip); activePiece.x += (activePiece.targetX - activePiece.x) * k; activePiece.z += (activePiece.targetZ - activePiece.z) * k; activePiece.y += (0.5 - activePiece.y) * Math.min(1, dt * 10);
@@ -403,7 +497,7 @@ function animate(now) {
     p.jumpPhase += dt * 1.55; const t = Math.min(1, p.jumpPhase);
     p.x = p.jumpStartX + (p.jumpEndX - p.jumpStartX) * t; p.z = p.jumpStartZ + (p.jumpEndZ - p.jumpStartZ) * t; p.y = Math.sin(t * Math.PI) * 3.4;
     if (Math.random() < 0.75) fx.spawnTrail(p.x, p.y, p.z, 0.9, currentMapKey, currentSkinKey);
-    if (t >= 1) { p.isKnightJump = false; p.y = 0; fx.spawnSoftFX(p.x, p.z, 1.55, currentMapKey, currentSkinKey); boardSys.stampCrackAndHole(p.x, p.z, 0.75, true, currentSkinKey); fx.playSound('break', 0.85, p.mass, currentSkinKey); }
+    if (t >= 1) { p.isKnightJump = false; p.y = 0; fx.spawnSoftFX(p.x, p.z, 1.55, currentMapKey, currentSkinKey); boardSys.stampCrackAndHole(p.x, p.z, 0.75, true, currentSkinKey); fx.playSound('break', 0.85, p.mass, currentSkinKey); triggerCinemaImpact(p.x, p.z, false); }
   }
 
   const { halfW, halfD, cols, rows } = boardSys.getMetrics();
@@ -439,6 +533,7 @@ function animate(now) {
             if (!b.grabbed) { b.vx += (imp / b.mass) * nx * 0.75; b.vz += (imp / b.mass) * nz * 0.75; b.vTiltX -= nz * Math.min(4.8, Math.abs(vn) * 0.44); b.vTiltZ += nx * Math.min(4.8, Math.abs(vn) * 0.44); b.vRotY -= (nx - nz) * Math.min(6, Math.abs(vn) * 0.5); }
             if (s === 0 && Math.abs(vn) > 2.0) {
               const cx = (a.x + b.x) * 0.5, cz = (a.z + b.z) * 0.5, heavy = Math.abs(vn) > 6.5;
+              if (heavy) triggerCinemaImpact(cx, cz, false);
               fx.spawnSoftFX(cx, cz, Math.min(1.6, Math.abs(vn) / 8), currentMapKey, currentSkinKey);
               fx.spawnShard(cx, 0.3, cz, a.team, nx, nz, heavy ? 6 : 3, heavy ? 1.1 : 0.8, currentSkinKey);
               if (heavy) boardSys.stampCrackAndHole(cx, cz, 0.82, true, currentSkinKey);
@@ -465,7 +560,8 @@ function animate(now) {
     if (sp < 0.18 && !p.grabbed) { p.vx = 0; p.vz = 0; } else if (!p.grabbed) moving++;
     if (!p.grabbed && !p.isKnightJump && p.y > 0) p.y = Math.max(0, p.y - 12 * dt);
     p.vTiltX += (-p.tiltX * 36 - p.vTiltX * 8) * dt; p.vTiltZ += (-p.tiltZ * 36 - p.vTiltZ * 8) * dt;
-    p.tiltX = Math.max(-0.34, Math.min(0.34, p.tiltX + p.vTiltX * dt)); p.tiltZ = Math.max(-0.34, Math.min(0.34, p.tiltZ + p.vTiltZ * dt));
+    const maxTilt = flatBoard ? 0.1 : 0.34;
+    p.tiltX = Math.max(-maxTilt, Math.min(maxTilt, p.tiltX + p.vTiltX * dt)); p.tiltZ = Math.max(-maxTilt, Math.min(maxTilt, p.tiltZ + p.vTiltZ * dt));
     p.rotY += p.vRotY * dt; p.vRotY *= Math.pow(0.08, dt);
     p.mesh.position.set(p.x + contrastShiver, p.y, p.z);
     p.mesh.rotation.set(p.tiltX, p.rotY, p.tiltZ);
@@ -508,10 +604,31 @@ function animate(now) {
     }
   }
 
-  camShake *= Math.pow(0.04, dt); camPushX *= Math.pow(0.02, dt); camPushZ *= Math.pow(0.02, dt);
-  const aspect = window.innerWidth / window.innerHeight, distCam = aspect < 0.72 ? 19.6 : 15.6;
-  camera.position.set(camPushX + (Math.random() - 0.5) * camShake, distCam * 0.88 + (Math.random() - 0.5) * camShake, distCam * 0.56 + camPushZ);
-  camera.lookAt(0, 0.25, 0); renderer.render(scene, camera);
+  let targetZoom = 0, targetLookX = 0, targetLookZ = 0.25;
+  if (cinemaMode && !flatBoard) {
+    if (activePiece && activePiece.alive) {
+      targetZoom = 2.6;
+      targetLookX = activePiece.x * 0.36;
+      targetLookZ = activePiece.z * 0.36;
+    } else if (slowMoTimer > 0) {
+      targetZoom = cineZoom;
+      targetLookX = cineFocusX;
+      targetLookZ = cineFocusZ;
+    }
+  }
+  cineZoom += (targetZoom - cineZoom) * Math.min(1, rawDt * 4.2);
+  cineLookX += (targetLookX - cineLookX) * Math.min(1, rawDt * 4.2);
+  cineLookZ += (targetLookZ - cineLookZ) * Math.min(1, rawDt * 4.2);
+  if (slowMoTimer <= 0) cineZoom *= Math.pow(0.18, rawDt);
+
+  camShake *= Math.pow(0.04, rawDt); camPushX *= Math.pow(0.02, rawDt); camPushZ *= Math.pow(0.02, rawDt);
+  const aspect = window.innerWidth / window.innerHeight, distCam = (aspect < 0.72 ? 19.6 : 15.6) - cineZoom;
+  camera.position.set(
+    camPushX + cineLookX * 0.45 + (Math.random() - 0.5) * camShake,
+    distCam * 0.88 + (Math.random() - 0.5) * camShake,
+    distCam * 0.56 + camPushZ + cineLookZ * 0.35
+  );
+  camera.lookAt(cineLookX, 0.25, cineLookZ); renderer.render(scene, camera);
 }
 
 window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
