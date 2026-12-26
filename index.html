@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <title>Шахматы для дебилов 3D</title>
+  <title>Шахматы для дебилов 3D — v7</title>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
     html, body {
       margin: 0; padding: 0; width: 100vw; height: 100dvh;
-      overflow: hidden; background: #07090f; color: #fff;
+      overflow: hidden; background: #06080e; color: #fff;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       touch-action: none;
     }
@@ -22,15 +22,16 @@
     }
     .panel {
       display: flex; align-items: center; gap: 4px;
-      background: rgba(12, 16, 26, 0.86); border: 1px solid rgba(255,255,255,0.16);
+      background: rgba(11, 15, 25, 0.86); border: 1px solid rgba(255,255,255,0.16);
       border-radius: 12px; padding: 5px 7px; pointer-events: auto;
       backdrop-filter: blur(10px); font-size: 12px; white-space: nowrap;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.5);
     }
     button {
-      background: #232a3d; color: #fff; border: 1px solid rgba(255,255,255,0.16);
+      background: #22293c; color: #fff; border: 1px solid rgba(255,255,255,0.16);
       border-radius: 8px; padding: 5px 8px; font-size: 11px; font-weight: 700; cursor: pointer;
     }
-    button.active { background: linear-gradient(135deg, #ff6b00, #e83e04); border-color: #ffb36b; }
+    button.active { background: linear-gradient(135deg, #ff6b00, #e11d48); border-color: #fdba74; }
     button:active { transform: scale(0.95); }
     #status { font-weight: 800; padding: 5px 10px; color: #fde68a; }
     #skillBadge {
@@ -38,18 +39,31 @@
       top: calc(env(safe-area-inset-top, 0px) + 54px);
       left: 50%; transform: translateX(-50%);
       z-index: 10; pointer-events: none;
-      background: rgba(12, 16, 26, 0.88); border: 1px solid rgba(255,255,255,0.16);
-      border-radius: 999px; padding: 4px 12px; font-size: 11px; font-weight: 700;
+      background: rgba(11, 15, 25, 0.9); border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 999px; padding: 4px 14px; font-size: 11px; font-weight: 700;
       opacity: 0; transition: opacity 0.12s;
+    }
+    #comboPop {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 0px) + 88px);
+      right: 14px; z-index: 10; pointer-events: none;
+      font-size: 20px; font-weight: 900; color: #fb923c;
+      text-shadow: 0 0 18px rgba(251,146,60,0.75);
+      opacity: 0; transform: scale(0.8); transition: all 0.16s ease-out;
+    }
+    #flash {
+      position: fixed; inset: 0; z-index: 9; pointer-events: none;
+      background: radial-gradient(circle, rgba(255,200,120,0.35), rgba(225,29,72,0.18) 60%, transparent 100%);
+      opacity: 0; transition: opacity 0.08s ease-out;
     }
     #powerBarWrap {
       position: fixed;
       bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
       left: 50%; transform: translateX(-50%);
-      width: min(260px, 70vw); height: 9px;
+      width: min(270px, 72vw); height: 10px;
       background: rgba(255,255,255,0.12); border-radius: 999px;
       overflow: hidden; z-index: 10; opacity: 0; transition: opacity 0.12s;
-      pointer-events: none; border: 1px solid rgba(255,255,255,0.14);
+      pointer-events: none; border: 1px solid rgba(255,255,255,0.16);
     }
     #powerBar {
       width: 0%; height: 100%;
@@ -59,15 +73,16 @@
     #overlay {
       position: fixed; inset: 0; z-index: 20; display: none;
       align-items: center; justify-content: center; flex-direction: column;
-      background: rgba(4, 6, 12, 0.84); backdrop-filter: blur(8px);
+      background: rgba(4, 6, 12, 0.86); backdrop-filter: blur(8px);
     }
-    #overlay h1 { margin: 0 0 14px; font-size: 30px; text-align: center; }
-    #overlay button { font-size: 16px; padding: 12px 26px; background: linear-gradient(135deg, #ff6b00, #e83e04); }
+    #overlay h1 { margin: 0 0 14px; font-size: 32px; text-align: center; }
+    #overlay button { font-size: 16px; padding: 12px 26px; background: linear-gradient(135deg, #ff6b00, #e11d48); }
     canvas { display: block; width: 100vw; height: 100dvh; touch-action: none; }
   </style>
   <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
 </head>
 <body>
+  <div id="flash"></div>
   <div id="ui">
     <div class="panel">
       <button id="btnBot" class="active">Бот</button>
@@ -82,6 +97,7 @@
   </div>
 
   <div id="skillBadge">Конь: прыжок «Г» + БАМ</div>
+  <div id="comboPop">x2</div>
   <div id="powerBarWrap"><div id="powerBar"></div></div>
 
   <div id="overlay">
@@ -94,6 +110,8 @@
   const statusEl = document.getElementById('status');
   const scoreEl = document.getElementById('score');
   const skillBadge = document.getElementById('skillBadge');
+  const comboPop = document.getElementById('comboPop');
+  const flashEl = document.getElementById('flash');
   const overlay = document.getElementById('overlay');
   const winText = document.getElementById('winText');
   const powerBarWrap = document.getElementById('powerBarWrap');
@@ -110,132 +128,143 @@
   const HALF_D = BOARD_D / 2;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x07090f);
-  scene.fog = new THREE.FogExp2(0x07090f, 0.018);
+  scene.background = new THREE.Color(0x06080e);
+  scene.fog = new THREE.FogExp2(0x06080e, 0.017);
 
-  const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 140);
+  const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 160);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.22;
+  renderer.toneMappingExposure = 1.25;
   document.body.appendChild(renderer.domElement);
 
-  // Звук
-  let audioCtx = null;
-  function playSound(type = 'clack', intensity = 0.5) {
-    try {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-      const now = audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      const k = Math.max(0.06, Math.min(1, intensity));
+  // Слоистый синтезатор звука (камень + саб-бас + шум скола)
+  let audioCtx = null, noiseBuffer = null;
+  function ensureAudio() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (!noiseBuffer) {
+      noiseBuffer = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.25, audioCtx.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (audioCtx.sampleRate * 0.06));
+    }
+  }
 
-      if (type === 'bam') {
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(185, now);
-        osc.frequency.exponentialRampToValueAtTime(32, now + 0.24);
-        gain.gain.setValueAtTime(0.36 * k, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
-        osc.connect(gain); gain.connect(audioCtx.destination);
-        osc.start(now); osc.stop(now + 0.27);
-      } else if (type === 'break') {
-        osc.type = 'square';
-        osc.frequency.setValueAtTime(320, now);
-        osc.frequency.exponentialRampToValueAtTime(52, now + 0.19);
-        gain.gain.setValueAtTime(0.3 * k, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
-        osc.connect(gain); gain.connect(audioCtx.destination);
-        osc.start(now); osc.stop(now + 0.21);
-      } else {
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(140 + k * 240, now);
-        osc.frequency.exponentialRampToValueAtTime(48, now + 0.09);
-        gain.gain.setValueAtTime(0.28 * k, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-        osc.connect(gain); gain.connect(audioCtx.destination);
-        osc.start(now); osc.stop(now + 0.11);
+  function playImpactAudio(kind, intensity, massRatio = 1) {
+    try {
+      ensureAudio();
+      const now = audioCtx.currentTime;
+      const k = Math.max(0.08, Math.min(1, intensity));
+
+      // 1. Саб-бас
+      const sub = audioCtx.createOscillator();
+      const subGain = audioCtx.createGain();
+      sub.type = 'sine';
+      const baseFreq = kind === 'bam' ? 120 : (kind === 'break' ? 105 : 92);
+      sub.frequency.setValueAtTime(baseFreq * (0.85 + 0.3 * massRatio), now);
+      sub.frequency.exponentialRampToValueAtTime(28, now + (kind === 'bam' ? 0.32 : 0.16));
+      subGain.gain.setValueAtTime(0.45 * k, now);
+      subGain.gain.exponentialRampToValueAtTime(0.001, now + (kind === 'bam' ? 0.34 : 0.17));
+      sub.connect(subGain); subGain.connect(audioCtx.destination);
+      sub.start(now); sub.stop(now + 0.35);
+
+      // 2. Щелчок камня
+      const clack = audioCtx.createOscillator();
+      const clackGain = audioCtx.createGain();
+      clack.type = kind === 'break' ? 'sawtooth' : 'triangle';
+      clack.frequency.setValueAtTime(260 + k * 420, now);
+      clack.frequency.exponentialRampToValueAtTime(65, now + 0.08);
+      clackGain.gain.setValueAtTime(0.24 * k, now);
+      clackGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      clack.connect(clackGain); clackGain.connect(audioCtx.destination);
+      clack.start(now); clack.stop(now + 0.1);
+
+      // 3. Скол / треск при сильном ударе или разрушении
+      if (k > 0.35 || kind === 'break' || kind === 'bam') {
+        const src = audioCtx.createBufferSource();
+        src.buffer = noiseBuffer;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = kind === 'break' ? 1600 : 950;
+        filter.Q.value = 1.2;
+        const nGain = audioCtx.createGain();
+        nGain.gain.setValueAtTime((kind === 'break' ? 0.38 : 0.2) * k, now);
+        nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        src.connect(filter); filter.connect(nGain); nGain.connect(audioCtx.destination);
+        src.start(now);
       }
     } catch (_) {}
   }
 
-  // Свет
-  scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e1b2e, 0.95));
-  const keyLight = new THREE.DirectionalLight(0xfff5e4, 1.85);
+  // Свет + вспышка удара
+  scene.add(new THREE.HemisphereLight(0xdbeafe, 0x191628, 0.95));
+  const keyLight = new THREE.DirectionalLight(0xfff4e0, 1.9);
   keyLight.position.set(6, 17, 8);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(1024, 1024);
-  const sd = 10;
+  const sd = 10.5;
   keyLight.shadow.camera.left = -sd; keyLight.shadow.camera.right = sd;
   keyLight.shadow.camera.top = sd; keyLight.shadow.camera.bottom = -sd;
   scene.add(keyLight);
 
-  const rimLight = new THREE.PointLight(0x60a5fa, 1.5, 30);
+  const rimLight = new THREE.PointLight(0x38bdf8, 1.5, 32);
   rimLight.position.set(-7, 6, -7);
   scene.add(rimLight);
-  const warmLight = new THREE.PointLight(0xfb923c, 1.3, 30);
+  const warmLight = new THREE.PointLight(0xf97316, 1.4, 32);
   warmLight.position.set(7, 6, 7);
   scene.add(warmLight);
 
-  // Генератор текстур фигур с трещинами
+  const impactLight = new THREE.PointLight(0xffb703, 0, 14);
+  impactLight.position.set(0, 2.2, 0);
+  scene.add(impactLight);
+  let impactLightLife = 0;
+
+  // Текстуры фигур с трещинами
   function createPieceTexture(team, crackLevel) {
     const c = document.createElement('canvas');
     c.width = 256; c.height = 256;
     const ctx = c.getContext('2d');
-
     const grad = ctx.createLinearGradient(0, 0, 256, 0);
     if (team === 0) {
-      grad.addColorStop(0, '#cfc2ad');
-      grad.addColorStop(0.35, '#fbf6ec');
-      grad.addColorStop(0.75, '#e8dcc6');
-      grad.addColorStop(1, '#b5a68e');
+      grad.addColorStop(0, '#c8b9a2'); grad.addColorStop(0.35, '#fcf7ee');
+      grad.addColorStop(0.75, '#e6d8c0'); grad.addColorStop(1, '#ae9e85');
     } else {
-      grad.addColorStop(0, '#141822');
-      grad.addColorStop(0.35, '#3b4357');
-      grad.addColorStop(0.75, '#222736');
-      grad.addColorStop(1, '#0e1118');
+      grad.addColorStop(0, '#121620'); grad.addColorStop(0.35, '#3d455b');
+      grad.addColorStop(0.75, '#202534'); grad.addColorStop(1, '#0c0f16');
     }
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 256, 256);
 
-    // Лёгкий мрамор/шум
-    for (let i = 0; i < 420; i++) {
-      const x = Math.random() * 256;
-      const y = Math.random() * 256;
-      ctx.fillStyle = team === 0 ? 'rgba(120,100,75,0.08)' : 'rgba(255,255,255,0.05)';
-      ctx.fillRect(x, y, 2 + Math.random() * 6, 1 + Math.random() * 2);
+    for (let i = 0; i < 450; i++) {
+      ctx.fillStyle = team === 0 ? 'rgba(110,90,65,0.08)' : 'rgba(255,255,255,0.05)';
+      ctx.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 6, 1 + Math.random() * 2);
     }
 
-    // Трещины при уроне
     if (crackLevel > 0) {
-      const count = Math.floor(crackLevel * 18) + 2;
-      ctx.strokeStyle = team === 0 ? 'rgba(42, 28, 18, 0.85)' : 'rgba(255, 115, 45, 0.85)';
-      ctx.lineWidth = 1.4 + crackLevel * 2.2;
+      const count = Math.floor(crackLevel * 22) + 3;
+      ctx.strokeStyle = team === 0 ? 'rgba(38,24,14,0.92)' : 'rgba(255,115,35,0.92)';
+      ctx.lineWidth = 1.6 + crackLevel * 2.6;
       for (let i = 0; i < count; i++) {
         let x = ((i * 73 + 29) % 230) + 13;
         let y = ((i * 119 + 41) % 230) + 13;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        const segs = 3 + Math.floor(crackLevel * 4);
+        ctx.beginPath(); ctx.moveTo(x, y);
+        const segs = 4 + Math.floor(crackLevel * 4);
         for (let s = 0; s < segs; s++) {
-          x += Math.sin(i * 17 + s * 5) * 18;
-          y += Math.cos(i * 13 + s * 7) * 20;
+          x += Math.sin(i * 17 + s * 5) * 19;
+          y += Math.cos(i * 13 + s * 7) * 21;
           ctx.lineTo(x, y);
         }
         ctx.stroke();
       }
     }
-
     const tex = new THREE.CanvasTexture(c);
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     return tex;
   }
 
-  // Текстура шахматной доски
   function createBoardTexture() {
     const c = document.createElement('canvas');
     c.width = 1024; c.height = 1280;
@@ -248,32 +277,30 @@
         ctx.fillRect(col * cw, r * ch, cw, ch);
       }
     }
-    // Потёртости по доске
-    for (let i = 0; i < 900; i++) {
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.06)';
+    for (let i = 0; i < 950; i++) {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.065)';
       ctx.fillRect(Math.random() * c.width, Math.random() * c.height, 8 + Math.random() * 28, 2 + Math.random() * 6);
     }
     return new THREE.CanvasTexture(c);
   }
 
-  // Доска + бортики
+  // Стол и доска
   const boardGroup = new THREE.Group();
   scene.add(boardGroup);
 
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x161923, roughness: 0.48, metalness: 0.35 });
-  const baseSlab = new THREE.Mesh(new THREE.BoxGeometry(BOARD_W + 1.2, 0.65, BOARD_D + 1.2), frameMat);
-  baseSlab.position.y = -0.36; baseSlab.receiveShadow = true;
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x151822, roughness: 0.48, metalness: 0.38 });
+  const baseSlab = new THREE.Mesh(new THREE.BoxGeometry(BOARD_W + 1.25, 0.72, BOARD_D + 1.25), frameMat);
+  baseSlab.position.y = -0.38; baseSlab.receiveShadow = true;
   boardGroup.add(baseSlab);
 
-  const boardTex = createBoardTexture();
   const boardSurface = new THREE.Mesh(
     new THREE.BoxGeometry(BOARD_W, 0.14, BOARD_D),
-    new THREE.MeshStandardMaterial({ map: boardTex, roughness: 0.55, metalness: 0.08 })
+    new THREE.MeshStandardMaterial({ map: createBoardTexture(), roughness: 0.52, metalness: 0.08 })
   );
   boardSurface.position.y = -0.02; boardSurface.receiveShadow = true;
   boardGroup.add(boardSurface);
 
-  const railMat = new THREE.MeshStandardMaterial({ color: 0x2b241e, roughness: 0.5, metalness: 0.25 });
+  const railMat = new THREE.MeshStandardMaterial({ color: 0x2b241e, roughness: 0.46, metalness: 0.28 });
   const sideGeo = new THREE.BoxGeometry(0.45, 0.58, BOARD_D + 0.9);
   const leftRail = new THREE.Mesh(sideGeo, railMat);
   leftRail.position.set(-HALF_W - 0.22, 0.22, 0); leftRail.castShadow = true; leftRail.receiveShadow = true;
@@ -282,41 +309,74 @@
   rightRail.position.set(HALF_W + 0.22, 0.22, 0); rightRail.castShadow = true; rightRail.receiveShadow = true;
   boardGroup.add(rightRail);
 
-  const lipGeo = new THREE.BoxGeometry(BOARD_W + 0.4, 0.22, 0.24);
+  const lipGeo = new THREE.BoxGeometry(BOARD_W + 0.4, 0.2, 0.22);
   const frontLip = new THREE.Mesh(lipGeo, railMat);
-  frontLip.position.set(0, 0.06, HALF_D + 0.12); frontLip.receiveShadow = true;
+  frontLip.position.set(0, 0.05, HALF_D + 0.11); frontLip.receiveShadow = true;
   boardGroup.add(frontLip);
   const backLip = new THREE.Mesh(lipGeo, railMat);
-  backLip.position.set(0, 0.06, -HALF_D - 0.12); backLip.receiveShadow = true;
+  backLip.position.set(0, 0.05, -HALF_D - 0.11); backLip.receiveShadow = true;
   boardGroup.add(backLip);
 
   // Точки траектории
   const trajDots = [];
-  const dotGeo = new THREE.SphereGeometry(0.11, 10, 8);
+  const dotGeo = new THREE.SphereGeometry(0.115, 10, 8);
   for (let i = 0; i < 16; i++) {
     const m = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
-    m.visible = false;
-    boardGroup.add(m);
-    trajDots.push(m);
+    m.visible = false; boardGroup.add(m); trajDots.push(m);
   }
 
-  // Ударные кольца
+  // Эффекты: ударные кольца, пыль, осколки
   const shockwaves = [];
-  function spawnShockwave(x, z, colorHex, maxScale = 3.0) {
-    const geo = new THREE.RingGeometry(0.25, 0.45, 28);
+  function spawnShockwave(x, z, colorHex, maxScale = 3.2) {
+    const geo = new THREE.RingGeometry(0.22, 0.48, 32);
     geo.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.9, side: THREE.DoubleSide });
+    const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, 0.12, z);
     boardGroup.add(mesh);
-    shockwaves.push({ mesh, life: 0.42, maxLife: 0.42, maxScale });
+    shockwaves.push({ mesh, life: 0.45, maxLife: 0.45, maxScale });
   }
 
-  // Точёные профили фигур (LatheGeometry)
+  const dustList = [];
+  const dustGeo = new THREE.DodecahedronGeometry(0.26, 0);
+  function spawnDust(x, y, z, count = 8, spread = 1.0) {
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.MeshStandardMaterial({ color: 0xc8bfb0, roughness: 0.95, transparent: true, opacity: 0.72 });
+      const m = new THREE.Mesh(dustGeo, mat);
+      m.position.set(x + (Math.random() - 0.5) * 0.5, y + 0.15, z + (Math.random() - 0.5) * 0.5);
+      const a = Math.random() * Math.PI * 2;
+      const sp = (1.2 + Math.random() * 3.8) * spread;
+      boardGroup.add(m);
+      dustList.push({
+        mesh: m, mat,
+        vx: Math.cos(a) * sp, vy: 1.0 + Math.random() * 2.4, vz: Math.sin(a) * sp,
+        life: 0.55 + Math.random() * 0.35, maxLife: 0.9, scale: 0.6 + Math.random() * 0.9
+      });
+    }
+  }
+
+  const debrisList = [];
+  const debrisGeo = new THREE.BoxGeometry(0.32, 0.22, 0.25);
+  function spawnDebris(x, y, z, tex, count = 12, power = 1.0) {
+    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45 });
+    for (let i = 0; i < count; i++) {
+      const m = new THREE.Mesh(debrisGeo, mat);
+      m.position.set(x, y, z); m.castShadow = true; boardGroup.add(m);
+      const a = Math.random() * Math.PI * 2;
+      const sp = (3.2 + Math.random() * 7.2) * power;
+      debrisList.push({
+        mesh: m,
+        vx: Math.cos(a) * sp, vy: 4.2 + Math.random() * 6.8 * power, vz: Math.sin(a) * sp,
+        rx: (Math.random() - 0.5) * 18, rz: (Math.random() - 0.5) * 18,
+        life: 1.35 + Math.random() * 0.55
+      });
+    }
+  }
+
+  // Профили фигур
   function latheProfile(pts) {
     return new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), 22);
   }
-
   const PROFILES = {
     pawn:   latheProfile([[0,0],[0.5,0],[0.46,0.18],[0.24,0.42],[0.18,0.68],[0.31,0.82],[0.26,1.02],[0,1.12]]),
     rook:   latheProfile([[0,0],[0.52,0],[0.48,0.2],[0.38,0.38],[0.36,0.98],[0.48,1.08],[0.48,1.32],[0,1.32]]),
@@ -328,22 +388,18 @@
   function buildPieceMesh(type, team, tex) {
     const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.34, metalness: 0.14 });
     const g = new THREE.Group();
-
     if (type === 'knight') {
       const base = new THREE.Mesh(latheProfile([[0,0],[0.52,0],[0.47,0.2],[0.34,0.45],[0,0.45]]), mat);
       base.castShadow = true; base.receiveShadow = true; g.add(base);
       const neck = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.72, 0.62), mat);
-      neck.position.set(0, 0.78, team === 0 ? -0.06 : 0.06);
-      neck.rotation.x = team === 0 ? 0.34 : -0.34;
+      neck.position.set(0, 0.78, team === 0 ? -0.06 : 0.06); neck.rotation.x = team === 0 ? 0.34 : -0.34;
       neck.castShadow = true; g.add(neck);
       const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.56), mat);
-      head.position.set(0, 1.18, team === 0 ? 0.08 : -0.08);
-      head.rotation.x = team === 0 ? -0.22 : 0.22;
+      head.position.set(0, 1.18, team === 0 ? 0.08 : -0.08); head.rotation.x = team === 0 ? -0.22 : 0.22;
       head.castShadow = true; g.add(head);
     } else {
       const mesh = new THREE.Mesh(PROFILES[type], mat);
-      mesh.castShadow = true; mesh.receiveShadow = true;
-      g.add(mesh);
+      mesh.castShadow = true; mesh.receiveShadow = true; g.add(mesh);
       if (type === 'king') {
         const v = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.38, 0.12), mat);
         v.position.y = 1.94; v.castShadow = true; g.add(v);
@@ -351,48 +407,43 @@
         h.position.y = 1.99; h.castShadow = true; g.add(h);
       }
     }
-    return { group: g, mat };
-  }
-
-  // Обломки при разрушении
-  const debrisList = [];
-  const debrisGeo = new THREE.BoxGeometry(0.28, 0.2, 0.24);
-  function shatterPiece(p) {
-    p.alive = false;
-    p.mesh.visible = false;
-    playSound('break', 0.9);
-    spawnShockwave(p.x, p.z, p.team === 0 ? 0xe2e8f0 : 0xf97316, 2.8);
-    const mat = new THREE.MeshStandardMaterial({ map: p.tex, roughness: 0.45 });
-    for (let i = 0; i < 10; i++) {
-      const m = new THREE.Mesh(debrisGeo, mat);
-      m.position.set(p.x, 0.45 + Math.random() * 0.6, p.z);
-      m.castShadow = true;
-      boardGroup.add(m);
-      const a = Math.random() * Math.PI * 2;
-      const sp = 2.8 + Math.random() * 6.5;
-      debrisList.push({
-        mesh: m,
-        vx: Math.cos(a) * sp, vy: 3.8 + Math.random() * 6.2, vz: Math.sin(a) * sp,
-        rx: (Math.random() - 0.5) * 14, rz: (Math.random() - 0.5) * 14,
-        life: 1.25 + Math.random() * 0.5
-      });
-    }
+    // 3D-полоска HP над фигурой
+    const hpBg = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.11), new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide }));
+    hpBg.position.set(0, 2.25, 0); hpBg.rotation.x = -0.65; hpBg.visible = false;
+    const hpFill = new THREE.Mesh(new THREE.PlaneGeometry(0.91, 0.075), new THREE.MeshBasicMaterial({ color: 0x4ade80, side: THREE.DoubleSide }));
+    hpFill.position.set(0, 2.26, 0.01); hpFill.rotation.x = -0.65; hpFill.visible = false;
+    g.add(hpBg); g.add(hpFill);
+    return { group: g, mat, hpBg, hpFill };
   }
 
   const SPECS = {
-    king:   { name: 'Король: шоквейв',      r: 0.52, mass: 2.8, hp: 115, pullMax: 3.2, speed: 6.8,  bounce: 0.65 },
-    queen:  { name: 'Ферзь: взрывной удар',  r: 0.47, mass: 2.2, hp: 85,  pullMax: 4.1, speed: 8.8,  bounce: 0.78 },
-    rook:   { name: 'Ладья: таран',         r: 0.46, mass: 3.2, hp: 100, pullMax: 3.6, speed: 8.4,  bounce: 0.55 },
-    knight: { name: 'Конь: прыжок «Г»+БАМ', r: 0.43, mass: 1.6, hp: 68,  pullMax: 3.5, speed: 9.2,  bounce: 0.90 },
-    bishop: { name: 'Слон: рикошет',        r: 0.43, mass: 1.4, hp: 62,  pullMax: 4.3, speed: 10.2, bounce: 0.95 },
-    pawn:   { name: 'Пешка: быстрый спам',  r: 0.38, mass: 1.0, hp: 46,  pullMax: 2.7, speed: 10.6, bounce: 0.80 },
+    king:   { name: 'Король: шоквейв',      r: 0.54, mass: 3.6, hp: 130, pullMax: 3.2, speed: 6.8,  bounce: 0.52 },
+    queen:  { name: 'Ферзь: взрывной удар',  r: 0.48, mass: 2.5, hp: 92,  pullMax: 4.1, speed: 8.8,  bounce: 0.66 },
+    rook:   { name: 'Ладья: таран',         r: 0.47, mass: 4.1, hp: 115, pullMax: 3.6, speed: 8.5,  bounce: 0.45 },
+    knight: { name: 'Конь: прыжок «Г»+БАМ', r: 0.44, mass: 1.9, hp: 74,  pullMax: 3.5, speed: 9.2,  bounce: 0.78 },
+    bishop: { name: 'Слон: рикошет',        r: 0.44, mass: 1.6, hp: 66,  pullMax: 4.3, speed: 10.2, bounce: 0.88 },
+    pawn:   { name: 'Пешка: быстрый спам',  r: 0.39, mass: 1.0, hp: 48,  pullMax: 2.7, speed: 10.8, bounce: 0.72 },
   };
 
-  let mode = 'bot', turn = 0, score = [0, 0];
+  let mode = 'bot', turn = 0, score = [0, 0], combo = 0;
   let pieces = [];
   let waitingTurn = false, turnTimer = 0, gameOver = false, botTimer = 0, hitstop = 0;
   let flip = { active: false, t: 0, dur: 0.85, fromY: 0, toY: 0, curY: 0 };
-  let camShake = 0;
+  let camPushX = 0, camPushZ = 0, camShake = 0;
+
+  function triggerFlash(alpha = 0.55) {
+    flashEl.style.opacity = String(alpha);
+    setTimeout(() => { flashEl.style.opacity = '0'; }, 70);
+  }
+
+  function showCombo(n) {
+    if (n < 2) return;
+    comboPop.textContent = `x${n}`;
+    comboPop.style.opacity = '1';
+    comboPop.style.transform = 'scale(1.22)';
+    setTimeout(() => { comboPop.style.transform = 'scale(1)'; }, 90);
+    setTimeout(() => { comboPop.style.opacity = '0'; }, 950);
+  }
 
   function clearPieces() {
     for (const p of pieces) boardGroup.remove(p.mesh);
@@ -406,8 +457,10 @@
     built.group.position.set(x, 0, z);
     boardGroup.add(built.group);
     pieces.push({
-      team, type, mesh: built.group, mat: built.mat, tex, crackStage: 0,
-      x, z, y: 0, vx: 0, vz: 0,
+      team, type, mesh: built.group, mat: built.mat, hpBg: built.hpBg, hpFill: built.hpFill,
+      tex, crackStage: 0,
+      x, z, y: 0, vx: 0, vy: 0, vz: 0,
+      falling: false, fallRotX: 0, fallRotZ: 0,
       isKnightJump: false, jumpPhase: 0, jumpStartX: 0, jumpStartZ: 0, jumpEndX: 0, jumpEndZ: 0,
       tiltX: 0, tiltZ: 0, vTiltX: 0, vTiltZ: 0,
       r: spec.r, mass: spec.mass, hp: spec.hp, maxHp: spec.hp,
@@ -423,16 +476,44 @@
       p.crackStage = stage;
       const oldTex = p.tex;
       p.tex = createPieceTexture(p.team, stage / 3);
-      p.mat.map = p.tex;
-      p.mat.needsUpdate = true;
+      p.mat.map = p.tex; p.mat.needsUpdate = true;
       oldTex.dispose();
+    }
+    if (ratio < 0.99 && p.alive) {
+      p.hpBg.visible = true; p.hpFill.visible = true;
+      p.hpFill.scale.x = Math.max(0.02, ratio);
+      p.hpFill.material.color.setHex(ratio > 0.5 ? 0x4ade80 : (ratio > 0.25 ? 0xfacc15 : 0xef4444));
     }
   }
 
-  function damagePiece(p, dmg) {
+  function shatterPiece(p, impactDirX = 0, impactDirZ = 1) {
+    if (!p.alive) return;
+    p.alive = false; p.mesh.visible = false;
+    combo++; showCombo(combo);
+    playImpactAudio('break', 1.0, p.mass / 2.2);
+    triggerFlash(p.type === 'king' ? 0.9 : 0.45);
+    spawnShockwave(p.x, p.z, p.team === 0 ? 0x38bdf8 : 0xf97316, p.type === 'king' ? 4.8 : 3.1);
+    spawnDust(p.x, 0.2, p.z, 12, 1.3);
+    spawnDebris(p.x, 0.65, p.z, p.tex, p.type === 'king' ? 20 : 12, 1.25);
+    impactLight.position.set(p.x, 2.2, p.z); impactLight.color.setHex(0xff5500); impactLight.intensity = 9; impactLightLife = 0.22;
+    camPushX += impactDirX * 0.55; camPushZ += impactDirZ * 0.55; camShake = Math.max(camShake, 0.55);
+  }
+
+  function startEdgeFall(p) {
+    if (p.falling || !p.alive) return;
+    p.falling = true;
+    p.vy = -1.5;
+    p.fallRotX = p.vz >= 0 ? 2.6 : -2.6;
+    p.fallRotZ = (Math.random() - 0.5) * 2.2;
+    playImpactAudio('break', 0.75, p.mass / 2.5);
+    spawnDust(p.x, 0.1, p.z, 7, 0.9);
+  }
+
+  function damagePiece(p, dmg, nx = 0, nz = 1) {
+    if (!p.alive || p.falling) return;
     p.hp -= dmg;
     updateCrackTexture(p);
-    if (p.hp <= 0) shatterPiece(p);
+    if (p.hp <= 0) shatterPiece(p, nx, nz);
   }
 
   function updateUI() {
@@ -443,13 +524,10 @@
 
   function initRound() {
     clearPieces();
-    waitingTurn = false; gameOver = false; turn = 0; botTimer = 0; hitstop = 0;
+    waitingTurn = false; gameOver = false; turn = 0; botTimer = 0; hitstop = 0; combo = 0;
     flip = { active: false, t: 0, dur: 0.85, fromY: 0, toY: 0, curY: 0 };
     boardGroup.rotation.y = 0;
-    hideTrajectory();
-    powerBarWrap.style.opacity = '0';
-    skillBadge.style.opacity = '0';
-    overlay.style.display = 'none';
+    hideTrajectory(); powerBarWrap.style.opacity = '0'; skillBadge.style.opacity = '0'; overlay.style.display = 'none';
 
     const back = ['rook','knight','bishop','queen','king','bishop','knight','rook'];
     back.forEach((t, i) => {
@@ -465,13 +543,12 @@
     updateUI();
   }
 
-  // Управление от экрана (надёжнее рейкаста на мобильном)
+  // Управление
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   let dragging = null;
-  let dragStartScreen = { x: 0, y: 0 };
-  let dragCurScreen = { x: 0, y: 0 };
+  let dragStartScreen = { x: 0, y: 0 }, dragCurScreen = { x: 0, y: 0 };
 
   function pickPieceAtScreen(clientX, clientY) {
     const rect = renderer.domElement.getBoundingClientRect();
@@ -483,25 +560,21 @@
     const inv = new THREE.Matrix4().copy(boardGroup.matrixWorld).invert();
     hit.applyMatrix4(inv);
 
-    let best = null, bestD = 1.65;
+    let best = null, bestD = 1.7;
     for (const p of pieces) {
-      if (!p.alive || p.team !== turn) continue;
+      if (!p.alive || p.falling || p.team !== turn) continue;
       const d = Math.hypot(hit.x - p.x, hit.z - p.z);
       if (d < bestD) { best = p; bestD = d; }
     }
     return best;
   }
 
-  function hideTrajectory() {
-    for (const d of trajDots) d.visible = false;
-  }
+  function hideTrajectory() { for (const d of trajDots) d.visible = false; }
 
-  function screenPullToBoardVec(p, sx, sy) {
-    // Оттягиваешь пальцем вниз/вбок -> бьёшь в противоположную сторону с учётом поворота доски
-    let dx = dragStartScreen.x - sx;
-    let dz = dragStartScreen.y - sy;
-    const flipped = Math.abs(Math.cos(boardGroup.rotation.y)) < 0.5 ? 0 : (boardGroup.rotation.y % (Math.PI * 2) > 1.5 ? -1 : 1);
-    if (flipped === -1) { dx = -dx; dz = -dz; }
+  function screenPullToBoardVec(sx, sy) {
+    let dx = dragStartScreen.x - sx, dz = dragStartScreen.y - sy;
+    const flipped = Math.cos(boardGroup.rotation.y) < -0.5;
+    if (flipped) { dx = -dx; dz = -dz; }
     return { dx, dz };
   }
 
@@ -511,8 +584,7 @@
     const dirX = Math.sin(ang), dirZ = Math.cos(ang);
     const perpX = -dirZ, perpZ = dirX;
     const side = dx >= 0 ? 1 : -1;
-    const midX = p.x + dirX * (len * 0.72);
-    const midZ = p.z + dirZ * (len * 0.72);
+    const midX = p.x + dirX * (len * 0.72), midZ = p.z + dirZ * (len * 0.72);
     return { midX, midZ, endX: midX + perpX * len * 0.58 * side, endZ: midZ + perpZ * len * 0.58 * side };
   }
 
@@ -521,21 +593,11 @@
     if (p.type === 'knight') {
       const { midX, midZ, endX, endZ } = computeKnightL(p, dx, dz, ratio);
       for (let i = 0; i < trajDots.length; i++) {
-        const t = i / (trajDots.length - 1);
-        const dot = trajDots[i];
+        const t = i / (trajDots.length - 1), dot = trajDots[i];
         let x, z, y;
-        if (t < 0.6) {
-          const u = t / 0.6;
-          x = p.x + (midX - p.x) * u; z = p.z + (midZ - p.z) * u;
-          y = 0.25 + Math.sin(u * Math.PI) * 2.4;
-        } else {
-          const u = (t - 0.6) / 0.4;
-          x = midX + (endX - midX) * u; z = midZ + (endZ - midZ) * u;
-          y = 0.25 + Math.cos(u * Math.PI * 0.5) * 2.1;
-        }
-        dot.position.set(x, y, z);
-        dot.material.color.setHex(0xf472b6);
-        dot.visible = true;
+        if (t < 0.6) { const u = t / 0.6; x = p.x + (midX - p.x) * u; z = p.z + (midZ - p.z) * u; y = 0.25 + Math.sin(u * Math.PI) * 2.5; }
+        else { const u = (t - 0.6) / 0.4; x = midX + (endX - midX) * u; z = midZ + (endZ - midZ) * u; y = 0.25 + Math.cos(u * Math.PI * 0.5) * 2.2; }
+        dot.position.set(x, y, z); dot.material.color.setHex(0xf472b6); dot.visible = true;
       }
       return;
     }
@@ -544,8 +606,7 @@
     let simX = p.x, simZ = p.z, simVx = nx * ratio * p.speed, simVz = nz * ratio * p.speed;
     const damp = p.type === 'bishop' ? 0.986 : (p.type === 'rook' ? 0.978 : 0.968);
     for (let i = 0; i < trajDots.length; i++) {
-      simX += simVx * 0.055; simZ += simVz * 0.055;
-      simVx *= damp; simVz *= damp;
+      simX += simVx * 0.055; simZ += simVz * 0.055; simVx *= damp; simVz *= damp;
       if (p.type === 'bishop') {
         if (simX - p.r < -HALF_W) { simX = -HALF_W + p.r; simVx = Math.abs(simVx) * 0.85; }
         if (simX + p.r > HALF_W) { simX = HALF_W - p.r; simVx = -Math.abs(simVx) * 0.85; }
@@ -563,54 +624,44 @@
     const best = pickPieceAtScreen(e.clientX, e.clientY);
     if (best) {
       dragging = best;
-      dragStartScreen = { x: e.clientX, y: e.clientY };
-      dragCurScreen = { x: e.clientX, y: e.clientY };
-      skillBadge.textContent = SPECS[best.type].name;
-      skillBadge.style.opacity = '1';
+      dragStartScreen = { x: e.clientX, y: e.clientY }; dragCurScreen = { x: e.clientX, y: e.clientY };
+      skillBadge.textContent = SPECS[best.type].name; skillBadge.style.opacity = '1';
     }
   }
 
   function onMove(e) {
     if (!dragging) return;
     dragCurScreen = { x: e.clientX, y: e.clientY };
-    const { dx, dz } = screenPullToBoardVec(dragging, e.clientX, e.clientY);
+    const { dx, dz } = screenPullToBoardVec(e.clientX, e.clientY);
     const pxDist = Math.hypot(dx, dz);
     if (pxDist < 12) { hideTrajectory(); powerBarWrap.style.opacity = '0'; return; }
-    const raw = Math.min(1, pxDist / 160);
-    const ratio = Math.pow(raw, 1.15);
+    const ratio = Math.pow(Math.min(1, pxDist / 160), 1.15);
     updateTrajectory(dragging, ratio, dx, dz);
-    powerBarWrap.style.opacity = '1';
-    powerBar.style.width = `${Math.round(ratio * 100)}%`;
+    powerBarWrap.style.opacity = '1'; powerBar.style.width = `${Math.round(ratio * 100)}%`;
   }
 
   function onUp(e) {
     if (!dragging) return;
-    const p = dragging;
-    dragging = null;
+    const p = dragging; dragging = null;
     hideTrajectory(); powerBarWrap.style.opacity = '0'; skillBadge.style.opacity = '0';
-
-    const { dx, dz } = screenPullToBoardVec(p, e.clientX ?? dragCurScreen.x, e.clientY ?? dragCurScreen.y);
+    const { dx, dz } = screenPullToBoardVec(e.clientX ?? dragCurScreen.x, e.clientY ?? dragCurScreen.y);
     const pxDist = Math.hypot(dx, dz);
     if (pxDist < 16) return;
-
-    const raw = Math.min(1, pxDist / 160);
-    const ratio = Math.pow(raw, 1.15);
+    const ratio = Math.pow(Math.min(1, pxDist / 160), 1.15);
+    combo = 0;
 
     if (p.type === 'knight') {
       const { endX, endZ } = computeKnightL(p, dx, dz, ratio);
-      p.isKnightJump = true; p.jumpPhase = 0;
-      p.jumpStartX = p.x; p.jumpStartZ = p.z;
+      p.isKnightJump = true; p.jumpPhase = 0; p.jumpStartX = p.x; p.jumpStartZ = p.z;
       p.jumpEndX = Math.max(-HALF_W + p.r, Math.min(HALF_W - p.r, endX));
       p.jumpEndZ = Math.max(-HALF_D + p.r, Math.min(HALF_D - p.r, endZ));
-      playSound('clack', 0.5);
+      playImpactAudio('clack', 0.6, p.mass / 2);
     } else {
       const nx = dx / pxDist, nz = dz / pxDist;
-      const mult = p.type === 'rook' ? 1.12 : 1.0;
-      p.vx = nx * ratio * p.speed * mult;
-      p.vz = nz * ratio * p.speed * mult;
-      p.vTiltZ += -nx * ratio * 3.2;
-      p.vTiltX += nz * ratio * 3.2;
-      playSound('clack', 0.25 + ratio * 0.5);
+      const mult = p.type === 'rook' ? 1.14 : 1.0;
+      p.vx = nx * ratio * p.speed * mult; p.vz = nz * ratio * p.speed * mult;
+      p.vTiltZ += -nx * ratio * 3.8; p.vTiltX += nz * ratio * 3.8;
+      playImpactAudio('clack', 0.35 + ratio * 0.5, p.mass / 2);
     }
     waitingTurn = true; turnTimer = 0;
   }
@@ -622,60 +673,56 @@
 
   btnBot.onclick = () => { mode = 'bot'; btnBot.classList.add('active'); btnPvp.classList.remove('active'); initRound(); };
   btnPvp.onclick = () => { mode = 'pvp'; btnPvp.classList.add('active'); btnBot.classList.remove('active'); initRound(); };
-  btnReset.onclick = initRound;
-  btnAgain.onclick = initRound;
-
+  btnReset.onclick = initRound; btnAgain.onclick = initRound;
   btnFs.onclick = async () => {
-    try {
-      if (!document.fullscreenElement && document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
-      else if (document.fullscreenElement && document.exitFullscreen) await document.exitFullscreen();
-    } catch (_) {}
+    try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); else await document.exitFullscreen(); } catch (_) {}
   };
 
   function applyExplosion(x, z, radius, force, ownerTeam) {
-    spawnShockwave(x, z, 0xf97316, radius * 0.9);
+    spawnShockwave(x, z, 0xf97316, radius * 0.95);
+    spawnDust(x, 0.2, z, 10, 1.1);
     for (const other of pieces) {
-      if (!other.alive) continue;
-      const dx = other.x - x, dz = other.z - z;
-      const d = Math.hypot(dx, dz);
+      if (!other.alive || other.falling) continue;
+      const dx = other.x - x, dz = other.z - z, d = Math.hypot(dx, dz);
       if (d > 0.01 && d < radius) {
-        const push = (1 - d / radius) * force / other.mass;
+        const k = 1 - d / radius;
+        const push = (k * force) / other.mass;
         other.vx += (dx / d) * push; other.vz += (dz / d) * push;
-        if (other.team !== ownerTeam) damagePiece(other, (1 - d / radius) * 28);
+        other.vTiltZ += -(dx / d) * k * 5; other.vTiltX += (dz / d) * k * 5;
+        if (other.team !== ownerTeam) damagePiece(other, k * 34, dx / d, dz / d);
       }
     }
   }
 
   function botShoot() {
-    const bots = pieces.filter(p => p.alive && p.team === 1);
-    const users = pieces.filter(p => p.alive && p.team === 0);
+    const bots = pieces.filter(p => p.alive && !p.falling && p.team === 1);
+    const users = pieces.filter(p => p.alive && !p.falling && p.team === 0);
     if (!bots.length || !users.length) return;
     const shooter = bots[Math.floor(Math.random() * bots.length)];
     const king = users.find(p => p.type === 'king');
     const target = (king && Math.random() < 0.5) ? king : users[Math.floor(Math.random() * users.length)];
     const dx = target.x - shooter.x + (Math.random() - 0.5) * 2.1;
     const dz = target.z - shooter.z + (Math.random() - 0.5) * 1.4;
-    const ratio = 0.55 + Math.random() * 0.35;
+    const ratio = 0.58 + Math.random() * 0.34;
+    combo = 0;
 
     if (shooter.type === 'knight') {
       const { endX, endZ } = computeKnightL(shooter, dx, dz, ratio);
-      shooter.isKnightJump = true; shooter.jumpPhase = 0;
-      shooter.jumpStartX = shooter.x; shooter.jumpStartZ = shooter.z;
+      shooter.isKnightJump = true; shooter.jumpPhase = 0; shooter.jumpStartX = shooter.x; shooter.jumpStartZ = shooter.z;
       shooter.jumpEndX = Math.max(-HALF_W + shooter.r, Math.min(HALF_W - shooter.r, endX));
       shooter.jumpEndZ = Math.max(-HALF_D + shooter.r, Math.min(HALF_D - shooter.r, endZ));
     } else {
       const d = Math.hypot(dx, dz) || 1;
-      shooter.vx = (dx / d) * shooter.speed * ratio;
-      shooter.vz = (dz / d) * shooter.speed * ratio;
+      shooter.vx = (dx / d) * shooter.speed * ratio; shooter.vz = (dz / d) * shooter.speed * ratio;
     }
-    playSound('clack', 0.35);
+    playImpactAudio('clack', 0.45, shooter.mass / 2);
     waitingTurn = true; turnTimer = 0;
   }
 
   function startFlip() {
     flip.active = true; flip.t = 0; flip.fromY = flip.curY; flip.toY = flip.curY + Math.PI;
-    for (const p of pieces) if (p.alive) p.jitter = 0.9;
-    playSound('clack', 0.4);
+    for (const p of pieces) if (p.alive && !p.falling) p.jitter = 0.95;
+    playImpactAudio('clack', 0.5, 1.4);
   }
 
   let lastTime = performance.now();
@@ -686,6 +733,8 @@
     if (hitstop > 0) { hitstop -= rawDt; renderer.render(scene, camera); return; }
     const dt = rawDt;
 
+    if (impactLightLife > 0) { impactLightLife -= dt; impactLight.intensity = Math.max(0, impactLightLife * 38); }
+
     if (flip.active) {
       flip.t += dt / flip.dur;
       const u = Math.min(1, flip.t);
@@ -695,74 +744,80 @@
       if (u >= 1) { flip.active = false; flip.curY = flip.toY % (Math.PI * 2); boardGroup.rotation.y = flip.curY; updateUI(); }
     }
 
+    // Прыжок коня «Г» + БАМ
     for (const p of pieces) {
-      if (!p.alive || !p.isKnightJump) continue;
-      p.jumpPhase += dt * 1.45;
+      if (!p.alive || p.falling || !p.isKnightJump) continue;
+      p.jumpPhase += dt * 1.38;
       const t = Math.min(1, p.jumpPhase);
       p.x = p.jumpStartX + (p.jumpEndX - p.jumpStartX) * t;
       p.z = p.jumpStartZ + (p.jumpEndZ - p.jumpStartZ) * t;
-      p.y = Math.sin(t * Math.PI) * 3.1;
-      p.tiltX = Math.sin(t * Math.PI) * 0.32;
+      p.y = Math.sin(t * Math.PI) * 3.3;
+      p.tiltX = Math.sin(t * Math.PI) * 0.36;
       if (t >= 1) {
         p.isKnightJump = false; p.y = 0; p.tiltX = 0;
-        camShake = Math.max(camShake, 0.45); hitstop = 0.04;
-        playSound('bam', 1.0);
-        applyExplosion(p.x, p.z, 3.3, 14, p.team);
+        hitstop = 0.055; camShake = Math.max(camShake, 0.65); triggerFlash(0.5);
+        impactLight.position.set(p.x, 2.0, p.z); impactLight.color.setHex(0xf472b6); impactLight.intensity = 10; impactLightLife = 0.24;
+        playImpactAudio('bam', 1.0, 1.8);
+        applyExplosion(p.x, p.z, 3.6, 19, p.team);
       }
     }
 
-    const subSteps = 3, subDt = dt / subSteps;
+    // Физика с массой и сабстеппингом
+    const subSteps = 4, subDt = dt / subSteps;
     let moving = 0;
     for (let s = 0; s < subSteps; s++) {
       for (const p of pieces) {
-        if (!p.alive || p.isKnightJump) continue;
+        if (!p.alive || p.falling || p.isKnightJump) continue;
         p.x += p.vx * subDt; p.z += p.vz * subDt;
-        const damp = p.type === 'bishop' ? 0.34 : 0.23;
+        const damp = p.type === 'bishop' ? 0.36 : (p.type === 'rook' ? 0.28 : 0.22);
         p.vx *= Math.pow(damp, subDt); p.vz *= Math.pow(damp, subDt);
 
-        if (p.x - p.r < -HALF_W) { p.x = -HALF_W + p.r; p.vx = Math.abs(p.vx) * (p.type === 'bishop' ? 0.88 : 0.68); }
-        if (p.x + p.r > HALF_W) { p.x = HALF_W - p.r; p.vx = -Math.abs(p.vx) * (p.type === 'bishop' ? 0.88 : 0.68); }
+        if (p.x - p.r < -HALF_W) { p.x = -HALF_W + p.r; p.vx = Math.abs(p.vx) * (p.type === 'bishop' ? 0.88 : 0.65); }
+        if (p.x + p.r > HALF_W) { p.x = HALF_W - p.r; p.vx = -Math.abs(p.vx) * (p.type === 'bishop' ? 0.88 : 0.65); }
 
         if (p.z + p.r > HALF_D) {
-          if (p.vz > 6.2) { shatterPiece(p); camShake = Math.max(camShake, 0.4); }
-          else { p.z = HALF_D - p.r; p.vz = -Math.abs(p.vz) * 0.55; }
+          if (p.vz > 6.3) startEdgeFall(p);
+          else { p.z = HALF_D - p.r; p.vz = -Math.abs(p.vz) * 0.52; }
         }
         if (p.z - p.r < -HALF_D) {
-          if (p.vz < -6.2) { shatterPiece(p); camShake = Math.max(camShake, 0.4); }
-          else { p.z = -HALF_D + p.r; p.vz = Math.abs(p.vz) * 0.55; }
+          if (p.vz < -6.3) startEdgeFall(p);
+          else { p.z = -HALF_D + p.r; p.vz = Math.abs(p.vz) * 0.52; }
         }
       }
 
       for (let i = 0; i < pieces.length; i++) {
-        const a = pieces[i]; if (!a.alive || a.isKnightJump) continue;
+        const a = pieces[i]; if (!a.alive || a.falling || a.isKnightJump) continue;
         for (let j = i + 1; j < pieces.length; j++) {
-          const b = pieces[j]; if (!b.alive || b.isKnightJump) continue;
-          const dx = b.x - a.x, dz = b.z - a.z;
-          const dist = Math.hypot(dx, dz);
-          const minD = a.r + b.r;
+          const b = pieces[j]; if (!b.alive || b.falling || b.isKnightJump) continue;
+          const dx = b.x - a.x, dz = b.z - a.z, dist = Math.hypot(dx, dz), minD = a.r + b.r;
           if (dist > 0 && dist < minD) {
             const nx = dx / dist, nz = dz / dist, ov = minD - dist, tot = a.mass + b.mass;
             a.x -= nx * ov * (b.mass / tot); a.z -= nz * ov * (b.mass / tot);
             b.x += nx * ov * (a.mass / tot); b.z += nz * ov * (a.mass / tot);
             const vn = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
             if (vn < 0) {
-              const imp = -(1 + Math.max(a.bounce, b.bounce) * 0.78) * vn / (1 / a.mass + 1 / b.mass);
+              const e = Math.min(a.bounce, b.bounce) * 0.85;
+              const imp = -(1 + e) * vn / (1 / a.mass + 1 / b.mass);
               a.vx -= (imp / a.mass) * nx; a.vz -= (imp / a.mass) * nz;
               b.vx += (imp / b.mass) * nx; b.vz += (imp / b.mass) * nz;
               const impact = Math.abs(vn);
-              if (impact > 1.8 && s === 0) {
-                const intensity = Math.min(1, impact / 10);
-                playSound('clack', intensity);
-                camShake = Math.max(camShake, intensity * 0.36);
-                spawnShockwave((a.x + b.x) * 0.5, (a.z + b.z) * 0.5, 0xfacc15, 1.4 + intensity * 1.4);
-                if (impact > 7.2) hitstop = 0.035;
-                if (a.type === 'queen' && impact > 5.0) applyExplosion(a.x, a.z, 2.8, 10, a.team);
-                if (b.type === 'queen' && impact > 5.0) applyExplosion(b.x, b.z, 2.8, 10, b.team);
-                a.vTiltZ += -nx * intensity * 4.2; a.vTiltX += nz * intensity * 4.2;
-                b.vTiltZ += nx * intensity * 4.2; b.vTiltX += -nz * intensity * 4.2;
+              if (impact > 1.7 && s === 0) {
+                const intensity = Math.min(1, impact / 9.5);
+                const cx = (a.x + b.x) * 0.5, cz = (a.z + b.z) * 0.5;
+                playImpactAudio('clack', intensity, Math.max(a.mass, b.mass) / 2.2);
+                camShake = Math.max(camShake, intensity * 0.45);
+                camPushX += nx * intensity * 0.25; camPushZ += nz * intensity * 0.25;
+                impactLight.position.set(cx, 1.8, cz); impactLight.color.setHex(0xfacc15); impactLight.intensity = 4 + intensity * 6; impactLightLife = 0.14;
+                spawnShockwave(cx, cz, 0xfacc15, 1.6 + intensity * 1.8);
+                spawnDust(cx, 0.15, cz, 4 + Math.floor(intensity * 6), 0.7 + intensity * 0.5);
+                if (impact > 7.4) { hitstop = 0.045; triggerFlash(0.25); }
+                if (a.type === 'queen' && impact > 4.6) applyExplosion(a.x, a.z, 3.0, 13, a.team);
+                if (b.type === 'queen' && impact > 4.6) applyExplosion(b.x, b.z, 3.0, 13, b.team);
+                a.vTiltZ += -nx * intensity * 5.2 * (b.mass / a.mass); a.vTiltX += nz * intensity * 5.2 * (b.mass / a.mass);
+                b.vTiltZ += nx * intensity * 5.2 * (a.mass / b.mass); b.vTiltX += -nz * intensity * 5.2 * (a.mass / b.mass);
                 if (a.team !== b.team) {
-                  damagePiece(a, impact * 2.4 * (b.mass / a.mass) * (b.type === 'rook' ? 1.45 : 1));
-                  damagePiece(b, impact * 2.4 * (a.mass / b.mass) * (a.type === 'rook' ? 1.45 : 1));
+                  damagePiece(a, impact * 2.6 * (b.mass / a.mass) * (b.type === 'rook' ? 1.5 : 1), -nx, -nz);
+                  damagePiece(b, impact * 2.6 * (a.mass / b.mass) * (a.type === 'rook' ? 1.5 : 1), nx, nz);
                 }
               }
             }
@@ -771,26 +826,48 @@
       }
     }
 
+    // Обновление фигур и падения за край
     for (const p of pieces) {
       if (!p.alive) continue;
+      if (p.falling) {
+        p.vy -= 26 * dt;
+        p.x += p.vx * dt * 0.6; p.z += p.vz * dt * 0.6; p.y += p.vy * dt;
+        p.tiltX += p.fallRotX * dt; p.tiltZ += p.fallRotZ * dt;
+        p.mesh.position.set(p.x, p.y, p.z); p.mesh.rotation.set(p.tiltX, 0, p.tiltZ);
+        if (p.y < -8.5) { p.alive = false; p.mesh.visible = false; spawnDebris(p.x, -7.5, p.z, p.tex, 8, 0.8); }
+        continue;
+      }
+
       if (Math.hypot(p.vx, p.vz) < 0.14 && !p.isKnightJump) { p.vx = 0; p.vz = 0; }
       else moving++;
+
       if (!p.isKnightJump) {
         p.tiltX += p.vTiltX * dt; p.tiltZ += p.vTiltZ * dt;
-        p.vTiltX += (-p.tiltX * 42 - p.vTiltX * 8) * dt;
-        p.vTiltZ += (-p.tiltZ * 42 - p.vTiltZ * 8) * dt;
+        p.vTiltX += (-p.tiltX * 44 - p.vTiltX * 8.5) * dt;
+        p.vTiltZ += (-p.tiltZ * 44 - p.vTiltZ * 8.5) * dt;
       }
       let jx = 0, jz = 0;
-      if (p.jitter > 0) { p.jitter = Math.max(0, p.jitter - dt * 1.7); jx = (Math.random() - 0.5) * 0.1 * p.jitter; jz = (Math.random() - 0.5) * 0.1 * p.jitter; }
+      if (p.jitter > 0) { p.jitter = Math.max(0, p.jitter - dt * 1.7); jx = (Math.random() - 0.5) * 0.11 * p.jitter; jz = (Math.random() - 0.5) * 0.11 * p.jitter; }
       p.mesh.position.set(p.x + jx, p.y, p.z + jz);
       p.mesh.rotation.set(p.tiltX, 0, p.tiltZ);
     }
 
+    for (let i = dustList.length - 1; i >= 0; i--) {
+      const d = dustList[i];
+      d.mesh.position.x += d.vx * dt; d.mesh.position.y += d.vy * dt; d.mesh.position.z += d.vz * dt;
+      d.vx *= 0.92; d.vz *= 0.92; d.vy *= 0.94;
+      d.life -= dt;
+      const k = Math.max(0.01, d.life / d.maxLife);
+      d.mesh.scale.setScalar(d.scale * (1.8 - k * 0.8));
+      d.mat.opacity = k * 0.65;
+      if (d.life <= 0) { boardGroup.remove(d.mesh); d.mat.dispose(); dustList.splice(i, 1); }
+    }
+
     for (let i = debrisList.length - 1; i >= 0; i--) {
       const d = debrisList[i];
-      d.vy -= 22 * dt;
+      d.vy -= 24 * dt;
       d.mesh.position.x += d.vx * dt; d.mesh.position.y += d.vy * dt; d.mesh.position.z += d.vz * dt;
-      if (d.mesh.position.y < 0.12) { d.mesh.position.y = 0.12; d.vy = Math.abs(d.vy) * 0.35; d.vx *= 0.72; d.vz *= 0.72; }
+      if (d.mesh.position.y < 0.12 && d.mesh.position.y > -6) { d.mesh.position.y = 0.12; d.vy = Math.abs(d.vy) * 0.36; d.vx *= 0.72; d.vz *= 0.72; }
       d.mesh.rotation.x += d.rx * dt; d.mesh.rotation.z += d.rz * dt;
       d.life -= dt; d.mesh.scale.setScalar(Math.max(0.01, Math.min(1, d.life)));
       if (d.life <= 0) { boardGroup.remove(d.mesh); debrisList.splice(i, 1); }
@@ -799,8 +876,7 @@
     for (let i = shockwaves.length - 1; i >= 0; i--) {
       const sw = shockwaves[i];
       sw.life -= dt; const p = 1 - sw.life / sw.maxLife;
-      sw.mesh.scale.setScalar(1 + p * sw.maxScale);
-      sw.mesh.material.opacity = Math.max(0, (1 - p) * 0.85);
+      sw.mesh.scale.setScalar(1 + p * sw.maxScale); sw.mesh.material.opacity = Math.max(0, (1 - p) * 0.9);
       if (sw.life <= 0) { boardGroup.remove(sw.mesh); shockwaves.splice(i, 1); }
     }
 
@@ -815,22 +891,29 @@
       }
     }
 
-    if (waitingTurn && !gameOver && !flip.active) {
+    const anyFalling = pieces.some(p => p.falling);
+    if (waitingTurn && !gameOver && !flip.active && !anyFalling) {
       turnTimer += dt;
-      if (moving === 0 || turnTimer > 2.9) {
+      if (moving === 0 || turnTimer > 3.1) {
         waitingTurn = false; turn = 1 - turn; updateUI();
-        if (mode === 'pvp') startFlip(); else if (turn === 1) botTimer = 0.45;
+        if (mode === 'pvp') startFlip(); else if (turn === 1) botTimer = 0.5;
       }
     }
 
-    if (!gameOver && !waitingTurn && !flip.active && mode === 'bot' && turn === 1) {
+    if (!gameOver && !waitingTurn && !flip.active && !anyFalling && mode === 'bot' && turn === 1) {
       botTimer -= dt; if (botTimer <= 0) botShoot();
     }
 
     camShake *= Math.pow(0.04, dt);
+    camPushX *= Math.pow(0.02, dt);
+    camPushZ *= Math.pow(0.02, dt);
     const aspect = window.innerWidth / window.innerHeight;
-    const distCam = aspect < 0.72 ? 19.2 : 15.2;
-    camera.position.set((Math.random() - 0.5) * camShake, distCam * 0.88 + (Math.random() - 0.5) * camShake, distCam * 0.56);
+    const distCam = aspect < 0.72 ? 19.4 : 15.4;
+    camera.position.set(
+      camPushX + (Math.random() - 0.5) * camShake,
+      distCam * 0.88 + (Math.random() - 0.5) * camShake,
+      distCam * 0.56 + camPushZ
+    );
     camera.lookAt(0, 0.25, 0);
     renderer.render(scene, camera);
   }
