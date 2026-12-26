@@ -48,4 +48,3 @@ export function createSkyDome() {
   );
   return { mesh, uniforms };
 }
-
