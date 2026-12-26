@@ -1,1 +1,326 @@
+import * as THREE from 'three';
+import { BOARD_W, BOARD_D, HALF_W, HALF_D, MAPS, SPECS } from './config.js';
+import { createSkyDome } from './shaders.js';
+import { createBoardSystem } from './board.js';
+import { buildPieceMesh, makePieceMaterial } from './pieces.js';
+import { createFxAudio } from './fx-audio.js';
+
+const statusEl = document.getElementById('status');
+const scoreEl = document.getElementById('score');
+const skillBadge = document.getElementById('skillBadge');
+const comboPop = document.getElementById('comboPop');
+const powerBarWrap = document.getElementById('powerBarWrap');
+const powerBar = document.getElementById('powerBar');
+const menuEl = document.getElementById('menu');
+const overlay = document.getElementById('overlay');
+const winText = document.getElementById('winText');
+
+let currentMapKey = 'classic', skinChoice = 'auto', controlMode = 'pull', oppMode = 'bot';
+const activeSkin = () => (skinChoice === 'auto' ? MAPS[currentMapKey].skin : skinChoice);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 260);
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.45;
+document.body.appendChild(renderer.domElement);
+
+const sky = createSkyDome();
+scene.add(sky.mesh);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envScene = new THREE.Scene();
+envScene.add(new THREE.Mesh(new THREE.SphereGeometry(20, 16, 12), new THREE.MeshBasicMaterial({ color: 0x334155, side: THREE.BackSide })));
+const envLight1 = new THREE.Mesh(new THREE.PlaneGeometry(14, 6), new THREE.MeshBasicMaterial({ color: 0xfff3d6, side: THREE.DoubleSide }));
+envLight1.position.set(0, 12, 4); envLight1.rotation.x = Math.PI / 2; envScene.add(envLight1);
+scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+
+scene.add(new THREE.HemisphereLight(0xf8fafc, 0x261b38, 1.2));
+const keyLight = new THREE.DirectionalLight(0xfff1dc, 2.4);
+keyLight.position.set(7, 17, 9); keyLight.castShadow = true; keyLight.shadow.mapSize.set(1024, 1024);
+scene.add(keyLight);
+const rimLight = new THREE.PointLight(0xf97316, 3.0, 46); rimLight.position.set(-8, 6, -7); scene.add(rimLight);
+const warmLight = new THREE.PointLight(0xfbbf24, 2.7, 46); warmLight.position.set(8, 6, 7); scene.add(warmLight);
+const impactLight = new THREE.PointLight(0xf59e0b, 0, 10); impactLight.position.set(0, 2, 0); scene.add(impactLight);
+
+const fxTemp = createFxAudio(new THREE.Group(), impactLight);
+const boardSys = createBoardSystem(scene, fxTemp.ringTex, fxTemp.smokeTex, fxTemp.frostTex, fxTemp.emberTex);
+const fx = createFxAudio(boardSys.boardGroup, impactLight);
+const boardGroup = boardSys.boardGroup;
+
+const selectRing = new THREE.Mesh(new THREE.RingGeometry(0.58, 0.76, 28), new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false }));
+selectRing.rotation.x = -Math.PI / 2; selectRing.position.y = 0.08; selectRing.visible = false; boardGroup.add(selectRing);
+
+const knightAimGroup = new THREE.Group(); knightAimGroup.visible = false;
+const kDot = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.32, 16), new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide }));
+kDot.rotation.x = -Math.PI / 2; kDot.position.y = 0.09; knightAimGroup.add(kDot); boardGroup.add(knightAimGroup);
+const trajDots = Array.from({ length: 12 }, () => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfbbf24 })); m.visible = false; boardGroup.add(m); return m; });
+
+let turn = 0, score = [0, 0], combo = 0, pieces = [], waitingTurn = false, turnTimer = 0, gameOver = false, botTimer = 0, hitstop = 0;
+let flip = { active: false, t: 0, dur: 0.8, fromY: 0, toY: 0, curY: 0 };
+let camPushX = 0, camPushZ = 0, camShake = 0, boardDip = 0;
+let gyroAsked = false, parallaxX = 0, parallaxZ = 0, targetParallaxX = 0, targetParallaxZ = 0;
+
+function onDeviceOrientation(e) {
+  targetParallaxX = Math.max(-0.075, Math.min(0.075, -(e.gamma || 0) * 0.0016));
+  targetParallaxZ = Math.max(-0.065, Math.min(0.065, ((e.beta || 45) - 45) * 0.0014));
+}
+async function initGyroAlways() {
+  if (gyroAsked) return; gyroAsked = true;
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      if (await DeviceOrientationEvent.requestPermission() === 'granted') window.addEventListener('deviceorientation', onDeviceOrientation);
+    } else window.addEventListener('deviceorientation', onDeviceOrientation);
+  } catch (_) {}
+}
+
+function addPiece(team, type, x, z) {
+  const s = SPECS[type], b = buildPieceMesh(type, team, activeSkin());
+  b.group.position.set(x, 0, z); boardGroup.add(b.group);
+  pieces.push({ team, type, mesh: b.group, parts: b.parts, scarMesh: b.scarMesh, hpPivot: b.hpPivot, fill: b.fill, fillMat: b.fillMat, crackStage: 0, x, z, lastSkidX: x, lastSkidZ: z, targetX: x, targetZ: z, y: 0, vx: 0, vy: 0, vz: 0, falling: false, fallRotX: 0, fallRotZ: 0, isKnightJump: false, jumpPhase: 0, jumpStartX: 0, jumpStartZ: 0, jumpEndX: 0, jumpEndZ: 0, tiltX: 0, tiltZ: 0, vTiltX: 0, vTiltZ: 0, r: s.r, mass: s.mass, hp: s.hp, maxHp: s.hp, bounce: s.bounce, grip: s.grip, maxThrow: s.maxThrow, dmgOut: s.dmgOut, damp: s.damp, speed: s.speed, alive: true, grabbed: false });
+}
+
+function applyDamageVisuals(p, nx, nz, heavy) {
+  const ratio = Math.max(0, p.hp / p.maxHp), stage = ratio > 0.78 ? 0 : ratio > 0.52 ? 1 : ratio > 0.25 ? 2 : 3;
+  if (stage !== p.crackStage) { p.crackStage = stage; const m = makePieceMaterial(p.team, activeSkin(), stage); for (const part of p.parts) part.material = m; }
+  if (heavy && p.parts.length > 0 && stage >= 1 && Math.random() < 0.7) {
+    const part = p.parts.splice(Math.floor(Math.random() * p.parts.length), 1)[0];
+    p.mesh.remove(part);
+    fx.spawnShard(p.x + nx * 0.25, part.position.y, p.z + nz * 0.25, p.team, nx, nz, 1, 1.15, activeSkin(), part.geometry);
+  }
+  if (ratio < 0.99 && p.alive) {
+    p.scarMesh.visible = true; p.scarMesh.position.set(nx * 0.32, 0.55 + (1 - ratio) * 0.5, nz * 0.32); p.scarMesh.scale.setScalar(0.55 + (1 - ratio) * 0.85);
+    p.hpPivot.visible = true; p.fill.scale.x = Math.max(0.02, ratio); p.fill.position.x = -(1 - ratio) * 0.49;
+    p.fillMat.color.setHex(ratio > 0.5 ? 0x4ade80 : (ratio > 0.25 ? 0xfacc15 : 0xef4444));
+  }
+}
+
+function shatterPiece(p, nx, nz) {
+  if (!p.alive) return;
+  p.alive = false; p.mesh.visible = false; combo++;
+  comboPop.textContent = `x${combo}`; comboPop.style.opacity = combo > 1 ? '1' : '0';
+  setTimeout(() => { comboPop.style.opacity = '0'; }, 900);
+  hitstop = Math.max(hitstop, p.type === 'king' ? 0.11 : 0.06);
+  boardDip = Math.max(boardDip, p.type === 'king' ? 0.34 : 0.18);
+  fx.playSound('break', 1.0, p.mass, activeSkin());
+  boardSys.stampCrackAndHole(p.x, p.z, p.type === 'king' ? 1.35 : 0.9, true, activeSkin());
+  fx.spawnSoftFX(p.x, p.z, p.type === 'king' ? 2.1 : 1.45, currentMapKey, activeSkin());
+  for (const part of p.parts) fx.spawnShard(p.x, part.position.y, p.z, p.team, nx, nz, 1, 1.25, activeSkin(), part.geometry);
+  fx.spawnShard(p.x, 0.4, p.z, p.team, nx, nz, p.type === 'king' ? 16 : 10, 1.25, activeSkin());
+  camPushX += nx * 0.6; camPushZ += nz * 0.6; camShake = Math.max(camShake, 0.72);
+}
+
+function updateUI() {
+  scoreEl.textContent = `${score[0]}:${score[1]}`;
+  if (!gameOver) statusEl.textContent = controlMode === 'free' ? 'Свободный' : (turn === 0 ? 'Белые' : (oppMode === 'bot' ? 'Бот' : 'Чёрные'));
+}
+
+function initRound() {
+  for (const p of pieces) boardGroup.remove(p.mesh); pieces = [];
+  fx.clearShards(); boardSys.resetTexture(currentMapKey);
+  waitingTurn = false; gameOver = false; turn = 0; botTimer = 0; hitstop = 0; combo = 0; boardDip = 0;
+  flip = { active: false, t: 0, dur: 0.8, fromY: 0, toY: 0, curY: 0 };
+  boardGroup.rotation.set(0, 0, 0); knightAimGroup.visible = false; selectRing.visible = false; powerBarWrap.style.opacity = '0'; overlay.style.display = 'none';
+  const back = ['rook','knight','bishop','queen','king','bishop','knight','rook'];
+  back.forEach((t, i) => { const x = -HALF_W + (i + 0.5) * (BOARD_W / 8); addPiece(0, t, x, HALF_D - 1.05); addPiece(1, t, x, -HALF_D + 1.05); });
+  for (let i = 0; i < 6; i++) { const x = -HALF_W + (i + 1) * (BOARD_W / 7); addPiece(0, 'pawn', x, HALF_D - 2.45); addPiece(1, 'pawn', x, -HALF_D + 2.45); }
+  updateUI();
+}
+
+const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.4);
+let activePiece = null, pullStart = { x: 0, y: 0 }, pullCur = { x: 0, y: 0 }, lastHit = null, lastTimePtr = 0, throwVx = 0, throwVz = 0;
+
+function rayToBoard(clientX, clientY) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1; pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera); const hit = new THREE.Vector3();
+  if (!raycaster.ray.intersectPlane(plane, hit)) return null;
+  return hit.applyMatrix4(new THREE.Matrix4().copy(boardGroup.matrixWorld).invert());
+}
+function computeKnightL(p, dx, dz, ratio) {
+  const len = 1.7 + ratio * 3.0, ang = Math.atan2(dx, dz), dirX = Math.sin(ang), dirZ = Math.cos(ang), perpX = -dirZ, perpZ = dirX, side = dx >= 0 ? 1 : -1;
+  const midX = p.x + dirX * len * 0.72, midZ = p.z + dirZ * len * 0.72;
+  return { endX: midX + perpX * len * 0.58 * side, endZ: midZ + perpZ * len * 0.58 * side };
+}
+
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  initGyroAlways(); fx.ensureAudio();
+  if (!menuEl.classList.contains('hidden') || gameOver || flip.active) return;
+  if (controlMode !== 'free' && (oppMode === 'bot' && turn === 1 || waitingTurn)) return;
+  const hit = rayToBoard(e.clientX, e.clientY); if (!hit) return;
+  let best = null, bestD = 1.65;
+  for (const p of pieces) { if (!p.alive || p.falling || (controlMode !== 'free' && p.team !== turn)) continue; const d = Math.hypot(hit.x - p.x, hit.z - p.z); if (d < bestD) { best = p; bestD = d; } }
+  if (!best) return;
+  activePiece = best; selectRing.visible = true; selectRing.position.set(best.x, 0.08, best.z);
+  if (controlMode === 'pull') { pullStart = { x: e.clientX, y: e.clientY }; pullCur = { ...pullStart }; skillBadge.textContent = SPECS[best.type].name + ' · тяни и отпусти'; skillBadge.style.opacity = '1'; }
+  else { best.grabbed = true; best.vx = 0; best.vz = 0; best.targetX = best.x; best.targetZ = best.z; lastHit = hit.clone(); lastTimePtr = performance.now(); throwVx = 0; throwVz = 0; skillBadge.textContent = SPECS[best.type].name; skillBadge.style.opacity = '1'; }
+});
+window.addEventListener('pointermove', (e) => {
+  if (!activePiece) return;
+  selectRing.position.set(activePiece.x, 0.08, activePiece.z);
+  if (controlMode === 'pull') {
+    pullCur = { x: e.clientX, y: e.clientY };
+    let dx = pullStart.x - e.clientX, dz = pullStart.y - e.clientY;
+    if (Math.cos(boardGroup.rotation.y) < -0.5) { dx = -dx; dz = -dz; }
+    const ratio = Math.min(1, Math.hypot(dx, dz) / 160);
+    powerBarWrap.style.opacity = ratio > 0.08 ? '1' : '0'; powerBar.style.width = `${Math.round(ratio * 100)}%`;
+    for (const d of trajDots) d.visible = false; knightAimGroup.visible = false;
+    if (ratio < 0.08) return;
+    if (activePiece.type === 'knight') { const { endX, endZ } = computeKnightL(activePiece, dx, dz, ratio); kDot.position.set(endX, 0.09, endZ); knightAimGroup.visible = true; }
+    else { const dist = Math.hypot(dx, dz) || 1; let sx = activePiece.x, sz = activePiece.z, svx = (dx / dist) * ratio * activePiece.speed, svz = (dz / dist) * ratio * activePiece.speed; for (let i = 0; i < trajDots.length; i++) { sx += svx * 0.055; sz += svz * 0.055; svx *= 0.94; svz *= 0.94; trajDots[i].position.set(sx, 0.16, sz); trajDots[i].visible = true; } }
+    return;
+  }
+  const hit = rayToBoard(e.clientX, e.clientY); if (!hit) return;
+  const now = performance.now(), dtPtr = Math.max(0.008, (now - lastTimePtr) / 1000);
+  if (lastHit) { throwVx = throwVx * 0.55 + ((hit.x - lastHit.x) / dtPtr) * 0.45; throwVz = throwVz * 0.55 + ((hit.z - lastHit.z) / dtPtr) * 0.45; }
+  const cx = Math.max(-HALF_W + activePiece.r, Math.min(HALF_W - activePiece.r, hit.x)), cz = Math.max(-HALF_D + activePiece.r, Math.min(HALF_D - activePiece.r, hit.z));
+  const leash = Math.max(0.85, 3.0 - activePiece.mass * 0.34), dx = cx - activePiece.x, dz = cz - activePiece.z, dist = Math.hypot(dx, dz);
+  activePiece.targetX = dist > leash ? activePiece.x + (dx / dist) * leash : cx; activePiece.targetZ = dist > leash ? activePiece.z + (dz / dist) * leash : cz;
+  lastHit = hit.clone(); lastTimePtr = now;
+});
+const onUp = () => {
+  if (!activePiece) return;
+  const p = activePiece; activePiece = null; selectRing.visible = false; skillBadge.style.opacity = '0'; powerBarWrap.style.opacity = '0';
+  for (const d of trajDots) d.visible = false; knightAimGroup.visible = false;
+  if (controlMode === 'pull') {
+    let dx = pullStart.x - pullCur.x, dz = pullStart.y - pullCur.y;
+    if (Math.cos(boardGroup.rotation.y) < -0.5) { dx = -dx; dz = -dz; }
+    const px = Math.hypot(dx, dz); if (px < 16) return;
+    const ratio = Math.min(1, px / 160); combo = 0;
+    if (p.type === 'knight') { const { endX, endZ } = computeKnightL(p, dx, dz, ratio); p.isKnightJump = true; p.jumpPhase = 0; p.jumpStartX = p.x; p.jumpStartZ = p.z; p.jumpEndX = Math.max(-HALF_W + p.r, Math.min(HALF_W - p.r, endX)); p.jumpEndZ = Math.max(-HALF_D + p.r, Math.min(HALF_D - p.r, endZ)); }
+    else { const dist = px || 1, mul = p.type === 'rook' ? 1.2 : 1.08; p.vx = (dx / dist) * ratio * p.speed * mul; p.vz = (dz / dist) * ratio * p.speed * mul; }
+    fx.playSound('clack', 0.55, p.mass, activeSkin()); waitingTurn = true; turnTimer = 0; return;
+  }
+  p.grabbed = false; lastHit = null; const spd = Math.hypot(throwVx, throwVz), sc = spd > p.maxThrow ? p.maxThrow / spd : 1;
+  p.vx = throwVx * sc * 0.76; p.vz = throwVz * sc * 0.76; if (controlMode !== 'free') { waitingTurn = true; turnTimer = 0; }
+};
+window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp);
+
+document.querySelectorAll('.mode-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.mode-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); controlMode = b.dataset.mode; });
+document.querySelectorAll('.opp-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.opp-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); oppMode = b.dataset.opp; });
+document.querySelectorAll('.map-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.map-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); currentMapKey = b.dataset.map; boardSys.applyTheme(currentMapKey, sky.uniforms, rimLight, warmLight); });
+document.querySelectorAll('.skin-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.skin-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); skinChoice = b.dataset.skin; initRound(); });
+document.getElementById('btnPlay').onclick = () => { menuEl.classList.add('hidden'); document.body.classList.remove('menu-open'); initRound(); };
+document.getElementById('btnMenu').onclick = () => { menuEl.classList.remove('hidden'); document.body.classList.add('menu-open'); };
+document.getElementById('btnOverlayMenu').onclick = () => { overlay.style.display = 'none'; menuEl.classList.remove('hidden'); document.body.classList.add('menu-open'); };
+document.getElementById('btnReset').onclick = initRound; document.getElementById('btnAgain').onclick = initRound;
+document.getElementById('btnFs').onclick = async () => { document.body.classList.add('cinema'); try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); } catch (_) {} };
+document.getElementById('exitCinema').onclick = async () => { document.body.classList.remove('cinema'); try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (_) {} };
+
+let lastTime = performance.now();
+function animate(now) {
+  requestAnimationFrame(animate);
+  const rawDt = Math.min(0.033, (now - lastTime) / 1000); lastTime = now;
+  if (hitstop > 0) { hitstop -= rawDt; renderer.render(scene, camera); return; }
+  const dt = rawDt;
+  sky.uniforms.uTime.value += dt;
+  impactLight.intensity *= Math.pow(0.002, dt); boardDip *= Math.pow(0.015, dt);
+  boardSys.updateAmbient(dt);
+
+  if (flip.active) { flip.t += dt / flip.dur; const u = Math.min(1, flip.t), e = u < 0.5 ? 4*u*u*u : 1 - Math.pow(-2*u+2,3)/2; flip.curY = flip.fromY + (flip.toY - flip.fromY) * e; if (u >= 1) { flip.active = false; flip.curY = flip.toY % (Math.PI * 2); updateUI(); } }
+  parallaxX += (targetParallaxX - parallaxX) * Math.min(1, dt * 6); parallaxZ += (targetParallaxZ - parallaxZ) * Math.min(1, dt * 6);
+  boardGroup.position.y = -boardDip; boardGroup.rotation.set(parallaxZ, flip.curY, parallaxX);
+
+  if (activePiece && activePiece.grabbed && activePiece.alive) {
+    const k = Math.min(1, dt * activePiece.grip); activePiece.x += (activePiece.targetX - activePiece.x) * k; activePiece.z += (activePiece.targetZ - activePiece.z) * k; activePiece.y += (0.5 - activePiece.y) * Math.min(1, dt * 10);
+  }
+  for (const p of pieces) {
+    if (!p.alive || p.falling || !p.isKnightJump) continue;
+    p.jumpPhase += dt * 1.55; const t = Math.min(1, p.jumpPhase);
+    p.x = p.jumpStartX + (p.jumpEndX - p.jumpStartX) * t; p.z = p.jumpStartZ + (p.jumpEndZ - p.jumpStartZ) * t; p.y = Math.sin(t * Math.PI) * 3.4;
+    if (Math.random() < 0.75) fx.spawnTrail(p.x, p.y, p.z, 0.9, currentMapKey, activeSkin());
+    if (t >= 1) { p.isKnightJump = false; p.y = 0; fx.spawnSoftFX(p.x, p.z, 1.55, currentMapKey, activeSkin()); boardSys.stampCrackAndHole(p.x, p.z, 0.75, true, activeSkin()); fx.playSound('break', 0.85, p.mass, activeSkin()); }
+  }
+
+  const mapCfg = MAPS[currentMapKey], subSteps = 2, subDt = dt / subSteps; let moving = 0, speedSum = 0;
+  for (let s = 0; s < subSteps; s++) {
+    for (const p of pieces) {
+      if (!p.alive || p.falling || p.grabbed || p.isKnightJump) continue;
+      p.x += p.vx * subDt; p.z += p.vz * subDt;
+      const damp = Math.min(0.45, p.damp * mapCfg.dampMul); p.vx *= Math.pow(damp, subDt); p.vz *= Math.pow(damp, subDt);
+      if (p.x - p.r < -HALF_W) { p.x = -HALF_W + p.r; p.vx = Math.abs(p.vx) * p.bounce; }
+      if (p.x + p.r > HALF_W) { p.x = HALF_W - p.r; p.vx = -Math.abs(p.vx) * p.bounce; }
+      const fallSp = 3.9 + p.mass * 0.6;
+      if ((p.z + p.r > HALF_D + 0.15 && p.vz > fallSp) || (p.z - p.r < -HALF_D - 0.15 && p.vz < -fallSp)) { p.falling = true; p.vy = -3.6; p.fallRotX = p.vz >= 0 ? 4.5 : -4.5; p.fallRotZ = (Math.random() - 0.5) * 3.8; }
+    }
+    for (let i = 0; i < pieces.length; i++) {
+      const a = pieces[i]; if (!a.alive || a.falling) continue;
+      for (let j = i + 1; j < pieces.length; j++) {
+        const b = pieces[j]; if (!b.alive || b.falling) continue;
+        const dx = b.x - a.x, dz = b.z - a.z, dist = Math.hypot(dx, dz), minD = a.r + b.r;
+        if (dist > 0 && dist < minD) {
+          const nx = dx / dist, nz = dz / dist, ov = minD - dist, tot = a.mass + b.mass;
+          if (!a.grabbed) { a.x -= nx * ov * (b.mass / tot) * 0.78; a.z -= nz * ov * (b.mass / tot) * 0.78; }
+          if (!b.grabbed) { b.x += nx * ov * (a.mass / tot) * 0.78; b.z += nz * ov * (a.mass / tot) * 0.78; }
+          const vn = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
+          if (vn < -1.0) {
+            const imp = Math.min(13.5, -(1 + Math.min(a.bounce, b.bounce) * 0.58) * vn / (1 / a.mass + 1 / b.mass) * mapCfg.scatterMul);
+            if (!a.grabbed) { a.vx -= (imp / a.mass) * nx * 0.75; a.vz -= (imp / a.mass) * nz * 0.75; a.vTiltX += nz * Math.min(4.5, Math.abs(vn) * 0.4); a.vTiltZ -= nx * Math.min(4.5, Math.abs(vn) * 0.4); }
+            if (!b.grabbed) { b.vx += (imp / b.mass) * nx * 0.75; b.vz += (imp / b.mass) * nz * 0.75; b.vTiltX -= nz * Math.min(4.5, Math.abs(vn) * 0.4); b.vTiltZ += nx * Math.min(4.5, Math.abs(vn) * 0.4); }
+            if (s === 0 && Math.abs(vn) > 2.0) {
+              const cx = (a.x + b.x) * 0.5, cz = (a.z + b.z) * 0.5, heavy = Math.abs(vn) > 6.5;
+              fx.spawnSoftFX(cx, cz, Math.min(1.6, Math.abs(vn) / 8), currentMapKey, activeSkin());
+              fx.spawnShard(cx, 0.3, cz, a.team, nx, nz, heavy ? 6 : 3, heavy ? 1.1 : 0.8, activeSkin());
+              if (heavy) boardSys.stampCrackAndHole(cx, cz, 0.82, true, activeSkin());
+              fx.playSound('clack', Math.min(1, Math.abs(vn) / 10.5), Math.max(a.mass, b.mass), activeSkin());
+              camShake = Math.max(camShake, Math.min(0.6, Math.abs(vn) / 19));
+              if (a.team !== b.team) {
+                a.hp -= Math.abs(vn) * 2.4 * (b.mass / a.mass) * b.dmgOut; b.hp -= Math.abs(vn) * 2.4 * (a.mass / b.mass) * a.dmgOut;
+                applyDamageVisuals(a, -nx, -nz, heavy); applyDamageVisuals(b, nx, nz, heavy);
+                if (a.hp <= 0) shatterPiece(a, -nx, -nz); if (b.hp <= 0) shatterPiece(b, nx, nz);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  for (const p of pieces) {
+    if (!p.alive) continue;
+    if (p.falling) { p.vy -= 29 * dt; p.x += p.vx * dt * 0.65; p.z += p.vz * dt * 0.65; p.y += p.vy * dt; p.tiltX += p.fallRotX * dt; p.tiltZ += p.fallRotZ * dt; p.mesh.position.set(p.x, p.y, p.z); p.mesh.rotation.set(p.tiltX, 0, p.tiltZ); if (p.y < -11) { p.alive = false; p.mesh.visible = false; } continue; }
+    const sp = Math.hypot(p.vx, p.vz); speedSum += sp;
+    if (sp > 5.0 && Math.random() < 0.5) fx.spawnTrail(p.x, p.y, p.z, Math.min(1, sp / 12), currentMapKey, activeSkin());
+    if (sp > 3.0 && Math.hypot(p.x - p.lastSkidX, p.z - p.lastSkidZ) > 0.5) { boardSys.stampSkid(p.lastSkidX, p.lastSkidZ, p.x, p.z, activeSkin()); p.lastSkidX = p.x; p.lastSkidZ = p.z; }
+    if (sp < 0.18 && !p.grabbed) { p.vx = 0; p.vz = 0; } else if (!p.grabbed) moving++;
+    if (!p.grabbed && !p.isKnightJump && p.y > 0) p.y = Math.max(0, p.y - 12 * dt);
+    p.vTiltX += (-p.tiltX * 36 - p.vTiltX * 8) * dt; p.vTiltZ += (-p.tiltZ * 36 - p.vTiltZ * 8) * dt;
+    p.tiltX = Math.max(-0.3, Math.min(0.3, p.tiltX + p.vTiltX * dt)); p.tiltZ = Math.max(-0.3, Math.min(0.3, p.tiltZ + p.vTiltZ * dt));
+    p.mesh.position.set(p.x, p.y, p.z); p.mesh.rotation.set(p.tiltX, 0, p.tiltZ);
+    if (p.hpPivot.visible) p.hpPivot.lookAt(camera.position);
+  }
+  fx.updateScrapeSound(speedSum);
+  fx.updateFx(dt, activeSkin());
+
+  if (!gameOver && menuEl.classList.contains('hidden')) {
+    const k0 = pieces.some(p => p.alive && p.team === 0 && p.type === 'king'), k1 = pieces.some(p => p.alive && p.team === 1 && p.type === 'king');
+    if (!k0 || !k1) { gameOver = true; if (!k1) { score[0]++; winText.textContent = 'Белые победили!'; } else { score[1]++; winText.textContent = oppMode === 'bot' ? 'Бот победил!' : 'Чёрные победили!'; } updateUI(); overlay.style.display = 'flex'; }
+  }
+  const anyFalling = pieces.some(p => p.falling);
+  if (controlMode !== 'free' && waitingTurn && !gameOver && !flip.active && !anyFalling && !activePiece) {
+    turnTimer += dt;
+    if (moving === 0 || turnTimer > 2.6) { waitingTurn = false; turn = 1 - turn; updateUI(); if (oppMode === 'pvp') { flip.active = true; flip.t = 0; flip.fromY = flip.curY; flip.toY = flip.curY + Math.PI; } else if (turn === 1) botTimer = 0.45; }
+  }
+  if (controlMode !== 'free' && oppMode === 'bot' && turn === 1 && !gameOver && !waitingTurn && !flip.active && !anyFalling) {
+    botTimer -= dt;
+    if (botTimer <= 0) {
+      const bots = pieces.filter(p => p.alive && !p.falling && p.team === 1), users = pieces.filter(p => p.alive && !p.falling && p.team === 0);
+      if (bots.length && users.length) { const s = bots[Math.floor(Math.random() * bots.length)], t = users[Math.floor(Math.random() * users.length)]; const dx = t.x - s.x, dz = t.z - s.z, d = Math.hypot(dx, dz) || 1, sp = Math.min(s.maxThrow * 0.82, 8.6 + Math.random() * 5.2); s.vx = (dx / d) * sp; s.vz = (dz / d) * sp; waitingTurn = true; turnTimer = 0; }
+    }
+  }
+
+  camShake *= Math.pow(0.04, dt); camPushX *= Math.pow(0.02, dt); camPushZ *= Math.pow(0.02, dt);
+  const aspect = window.innerWidth / window.innerHeight, distCam = aspect < 0.72 ? 19.6 : 15.6;
+  camera.position.set(camPushX + (Math.random() - 0.5) * camShake, distCam * 0.88 + (Math.random() - 0.5) * camShake, distCam * 0.56 + camPushZ);
+  camera.lookAt(0, 0.25, 0); renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+boardSys.applyTheme('classic', sky.uniforms, rimLight, warmLight);
+initRound();
+requestAnimationFrame(animate);
 
