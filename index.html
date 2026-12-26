@@ -5,10 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Шахматы 3D — v18</title>
+  <title>Шахматы 3D — v19</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
     html, body { margin: 0; padding: 0; width: 100vw; height: 100dvh; overflow: hidden; background: #05060b; color: #fff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; touch-action: none; }
+    #gate { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 20px; background: radial-gradient(circle at top, #1f1629, #05060b 72%); }
+    #gate.hidden { display: none; }
+    .gate-card { width: min(400px, 100%); background: rgba(12, 16, 28, 0.96); border: 1px solid rgba(255,255,255,0.18); border-radius: 22px; padding: 24px; text-align: center; box-shadow: 0 24px 80px rgba(0,0,0,0.65); }
+    .gate-card h2 { margin: 0 0 10px; font-size: 23px; line-height: 1.2; }
+    .gate-card p { margin: 0 0 18px; font-size: 13px; color: #cbd5e1; }
+    .gate-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .gate-msg { margin-top: 14px; min-height: 20px; font-size: 14px; font-weight: 800; color: #fb7185; }
+
     #ui { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 8px; right: 8px; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 6px; pointer-events: none; transition: opacity 0.2s; }
     body.menu-open #ui, body.cinema #ui, body.cinema #skillBadge { opacity: 0; pointer-events: none; }
     #exitCinema { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 10px); right: 10px; z-index: 15; display: none; background: rgba(15, 20, 34, 0.85); border: 1px solid rgba(255,255,255,0.28); color: #fff; border-radius: 10px; padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
@@ -21,17 +30,27 @@
     #comboPop { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 92px); right: 14px; z-index: 10; pointer-events: none; font-size: 28px; font-weight: 900; color: #fb7185; text-shadow: 0 0 24px rgba(244,63,94,0.9); opacity: 0; transition: opacity 0.15s; }
     #powerBarWrap { position: fixed; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); left: 50%; transform: translateX(-50%); width: min(260px, 70vw); height: 9px; background: rgba(255,255,255,0.12); border-radius: 999px; overflow: hidden; z-index: 10; opacity: 0; pointer-events: none; border: 1px solid rgba(255,255,255,0.16); }
     #powerBar { width: 0%; height: 100%; background: linear-gradient(90deg, #38bdf8, #f59e0b, #ef4444); }
-    #menu { position: fixed; inset: 0; z-index: 25; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(4, 5, 10, 0.86); backdrop-filter: blur(8px); }
+
+    #menu { position: fixed; inset: 0; z-index: 25; display: flex; align-items: center; justify-content: center; padding: 14px; background: rgba(4, 5, 10, 0.88); backdrop-filter: blur(8px); }
     #menu.hidden { display: none; }
-    .menu-card { width: min(460px, 100%); max-height: 92dvh; overflow-y: auto; background: rgba(11, 15, 26, 0.95); border: 1px solid rgba(255,255,255,0.16); border-radius: 22px; padding: 20px; }
-    .sec-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #cbd5e1; margin: 12px 0 7px; font-weight: 800; }
-    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
-    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; }
-    .grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
-    .map-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 9px 11px; border-radius: 12px; text-align: left; }
+    .menu-card { width: min(500px, 100%); max-height: 92dvh; overflow-y: auto; background: rgba(11, 15, 26, 0.96); border: 1px solid rgba(255,255,255,0.16); border-radius: 22px; padding: 18px; }
+    .sec-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #cbd5e1; margin: 12px 0 6px; font-weight: 800; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+    .grid-6 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+    .map-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border-radius: 12px; text-align: left; }
     .map-btn small { font-size: 10px; opacity: 0.72; }
-    .skin-btn { padding: 7px 4px; font-size: 11px; }
-    #btnPlay { margin-top: 16px; width: 100%; padding: 13px; font-size: 15px; border-radius: 13px; background: linear-gradient(135deg, #ef4444, #f97316); }
+    .toggle-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .toggle-btn { flex: 1 1 46%; text-align: left; }
+    .custom-box { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; padding: 10px; }
+    .custom-box label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: #cbd5e1; }
+    .custom-box input, .custom-box select { background: #141a29; color: #fff; border: 1px solid rgba(255,255,255,0.18); border-radius: 8px; padding: 5px 7px; font-size: 12px; }
+    .counts-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+    .counts-grid label { display: flex; justify-content: space-between; align-items: center; gap: 4px; font-size: 11px; background: rgba(255,255,255,0.03); padding: 4px 6px; border-radius: 8px; }
+    .counts-grid input { width: 44px; text-align: center; background: #141a29; color: #fff; border: 1px solid rgba(255,255,255,0.18); border-radius: 6px; padding: 3px; font-size: 12px; }
+    #btnPlay { margin-top: 14px; width: 100%; padding: 13px; font-size: 15px; border-radius: 13px; background: linear-gradient(135deg, #ef4444, #f97316); }
+
     #overlay { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 10px; background: rgba(4, 5, 10, 0.86); }
     #overlay h1 { margin: 0 0 6px; font-size: 32px; }
     .overlay-row { display: flex; gap: 10px; }
@@ -43,9 +62,26 @@
   </script>
 </head>
 <body class="menu-open">
+  <div id="gate">
+    <div class="gate-card">
+      <h2>Ты тупой и не знаешь как играть в шахматы?</h2>
+      <p>Честный фейсконтроль перед 3D-разрушениями.</p>
+      <div class="gate-row">
+        <button id="gateYes" class="active">Да</button>
+        <button id="gateNo">Нет</button>
+      </div>
+      <div id="gateMsg" class="gate-msg"></div>
+    </div>
+  </div>
+
   <button id="exitCinema">Выйти</button>
   <div id="ui">
-    <div class="panel"><button id="btnMenu">Меню</button><button id="btnFs">⛶</button></div>
+    <div class="panel">
+      <button id="btnMenu">Меню</button>
+      <button id="btnSound" class="active" title="Звук">🔊</button>
+      <button id="btnFlipBoard" title="Повернуть доску вручную">↻</button>
+      <button id="btnFs">⛶</button>
+    </div>
     <div class="panel" id="status">Белые</div>
     <div class="panel"><span id="score">0:0</span><button id="btnReset">Сброс</button></div>
   </div>
@@ -55,33 +91,83 @@
 
   <div id="menu">
     <div class="menu-card">
-      <h1 style="margin:0;font-size:24px;">Шахматы 3D · v18</h1>
-      <div class="sec-label">Режим управления</div>
+      <h1 style="margin:0;font-size:23px;">Шахматы 3D · v19</h1>
+
+      <div class="sec-label">Правила и режим</div>
+      <div class="grid-2">
+        <button class="rule-btn active" data-rule="smash">Физика-замес</button>
+        <button class="rule-btn" data-rule="classic">Обычные + разрушения</button>
+        <button class="rule-btn" data-rule="lava">Пол — это лава</button>
+        <button class="rule-btn" data-rule="custom">Кастом-песочница</button>
+      </div>
+
+      <div class="sec-label">Управление</div>
       <div class="grid-3">
         <button class="mode-btn active" data-mode="pull">Натяг</button>
         <button class="mode-btn" data-mode="hands">Руки</button>
         <button class="mode-btn" data-mode="free">Свободный</button>
       </div>
+
       <div class="sec-label">Соперник</div>
       <div class="grid-2">
         <button class="opp-btn active" data-opp="bot">Против бота</button>
-        <button class="opp-btn" data-opp="pvp">2P по очереди</button>
+        <button class="opp-btn" data-opp="pvp">2P (без авто-крутки)</button>
       </div>
-      <div class="sec-label">Карта</div>
+
+      <div class="sec-label">Карта (независимо от скина)</div>
       <div class="grid-2">
-        <button class="map-btn active" data-map="classic">Классика<small>Тёплый нуар и мрамор</small></button>
-        <button class="map-btn" data-map="xmas">Новогодняя<small>Аврора, лёд и снег</small></button>
-        <button class="map-btn" data-map="neon">Неон<small>Кибер-купол и хром</small></button>
-        <button class="map-btn" data-map="ash">Пепел<small>Угли и багровый дым</small></button>
+        <button class="map-btn active" data-map="classic">Классика<small>Мрамор и нуар</small></button>
+        <button class="map-btn" data-map="xmas">Зима / Лёд<small>Скользко, сосульки, провал</small></button>
+        <button class="map-btn" data-map="neon">Неон<small>Импульсы и сетка</small></button>
+        <button class="map-btn" data-map="ash">Лава / Пепел<small>Разливы и ожоги</small></button>
+        <button class="map-btn" data-map="minecraft">Майнкрафт<small>Воксели и криперы</small></button>
+        <button class="map-btn" data-map="random">Рандом карты<small>Каждый раунд разная</small></button>
       </div>
-      <div class="sec-label">Скин фигур</div>
-      <div class="grid-5">
-        <button class="skin-btn active" data-skin="auto">Авто</button>
-        <button class="skin-btn" data-skin="marble">Мрамор</button>
+
+      <div class="sec-label">Скин фигур (контраст отыгрывается)</div>
+      <div class="grid-6">
+        <button class="skin-btn active" data-skin="marble">Мрамор</button>
         <button class="skin-btn" data-skin="ice">Лёд</button>
         <button class="skin-btn" data-skin="chrome">Хром</button>
-        <button class="skin-btn" data-skin="ash">Уголь</button>
+        <button class="skin-btn" data-skin="ash">Лава</button>
+        <button class="skin-btn" data-skin="voxel">Воксель</button>
+        <button class="skin-btn" data-skin="random">Рандом</button>
       </div>
+
+      <div class="sec-label">Способности и фишки локаций</div>
+      <div class="toggle-row">
+        <button id="togSkills" class="toggle-btn active">Способности фигур: ВКЛ</button>
+        <button id="togMapEvents" class="toggle-btn active">Фишки карт / рандом: ВКЛ</button>
+      </div>
+
+      <div class="sec-label">Ходы и кастомизация поля</div>
+      <div class="custom-box">
+        <label>Ходов за ход
+          <input id="cfgMovesPerTurn" type="number" min="1" max="10" value="1" />
+        </label>
+        <label>Размер клетки
+          <select id="cfgCellSize">
+            <option value="0.85">Компакт</option>
+            <option value="1" selected>Стандарт</option>
+            <option value="1.22">Крупно</option>
+          </select>
+        </label>
+        <label>Колонок (X)
+          <input id="cfgCols" type="number" min="4" max="12" value="8" />
+        </label>
+        <label>Рядов (Z)
+          <input id="cfgRows" type="number" min="5" max="14" value="10" />
+        </label>
+      </div>
+      <div class="counts-grid">
+        <label>Ферзей <input id="cntQueen" type="number" min="0" max="4" value="1" /></label>
+        <label>Ладей <input id="cntRook" type="number" min="0" max="4" value="2" /></label>
+        <label>Коней <input id="cntKnight" type="number" min="0" max="4" value="2" /></label>
+        <label>Слонов <input id="cntBishop" type="number" min="0" max="4" value="2" /></label>
+        <label>Пешек <input id="cntPawn" type="number" min="0" max="8" value="6" /></label>
+        <label>Король <input id="cntKing" type="number" min="1" max="1" value="1" disabled /></label>
+      </div>
+
       <button id="btnPlay">Играть</button>
     </div>
   </div>
@@ -91,6 +177,21 @@
     <div class="overlay-row"><button id="btnAgain">Ещё раунд</button><button id="btnOverlayMenu">В меню</button></div>
   </div>
 
+  <script>
+    const gate = document.getElementById('gate');
+    const gateMsg = document.getElementById('gateMsg');
+    document.getElementById('gateYes').onclick = () => gate.classList.add('hidden');
+    document.getElementById('gateNo').onclick = () => {
+      gateMsg.textContent = 'Пиздуй тогда отсюда';
+    };
+    if (window.Telegram && window.Telegram.WebApp) {
+      try {
+        window.Telegram.WebApp.ready();
+        window.Telegram.WebApp.expand();
+      } catch (_) {}
+    }
+  </script>
   <script type="module" src="./js/game.js"></script>
 </body>
 </html>
+
