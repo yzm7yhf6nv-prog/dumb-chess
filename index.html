@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Шахматы для дебилов 3D — v11</title>
+  <title>Шахматы для дебилов 3D — v12</title>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
     html, body {
@@ -66,7 +66,6 @@
       opacity: 0; transition: opacity 0.08s ease-out;
     }
 
-    /* Главное меню */
     #menu {
       position: fixed; inset: 0; z-index: 25;
       display: flex; align-items: center; justify-content: center; padding: 18px;
@@ -131,7 +130,7 @@
   <div id="menu">
     <div class="menu-card">
       <h1 class="menu-title">Шахматы 3D · Руки</h1>
-      <p class="menu-sub">Хватай фигуры, приподнимай и кидай по инерции. Параллакс включён всегда.</p>
+      <p class="menu-sub">У каждой фигуры свой вес: тяжёлые упираются, лёгкие не сносят гигантов.</p>
 
       <div class="sec-label">Режим</div>
       <div class="grid-3">
@@ -181,30 +180,14 @@
   const BOARD_W = 8.2, BOARD_D = 10.6, HALF_W = BOARD_W / 2, HALF_D = BOARD_D / 2;
 
   const MAPS = {
-    classic: {
-      bg: 0x06070c, fog: 0x06070c, lightA: 0xe2d4bc, lightB: 0x46342a,
-      frame: 0x151822, rail: 0x2c231d, rim: 0xef4444, warm: 0xf59e0b,
-      fx: 0xfbbf24, snow: false, emissiveRail: 0x000000
-    },
-    xmas: {
-      bg: 0x05101c, fog: 0x061626, lightA: 0xdff6ff, lightB: 0x1b4332,
-      frame: 0x0f2537, rail: 0x991b1b, rim: 0x38bdf8, warm: 0xfde047,
-      fx: 0x7dd3fc, snow: true, emissiveRail: 0x3b0707
-    },
-    neon: {
-      bg: 0x05030d, fog: 0x070414, lightA: 0x22d3ee, lightB: 0x1e1b4b,
-      frame: 0x0b0d1f, rail: 0x311042, rim: 0x22d3ee, warm: 0xf43f5e,
-      fx: 0x38bdf8, snow: false, emissiveRail: 0x2e083b
-    },
-    ash: {
-      bg: 0x0b0707, fog: 0x0e0808, lightA: 0x57534e, lightB: 0x1c1917,
-      frame: 0x1c1414, rail: 0x450a0a, rim: 0xf97316, warm: 0xdc2626,
-      fx: 0xfb923c, snow: false, emissiveRail: 0x2a0505
-    }
+    classic: { bg: 0x06070c, fog: 0x06070c, lightA: 0xe2d4bc, lightB: 0x46342a, frame: 0x151822, rail: 0x2c231d, rim: 0xef4444, warm: 0xf59e0b, fx: 0xfbbf24, snow: false, emissiveRail: 0x000000 },
+    xmas:    { bg: 0x05101c, fog: 0x061626, lightA: 0xdff6ff, lightB: 0x1b4332, frame: 0x0f2537, rail: 0x991b1b, rim: 0x38bdf8, warm: 0xfde047, fx: 0x7dd3fc, snow: true, emissiveRail: 0x3b0707 },
+    neon:    { bg: 0x05030d, fog: 0x070414, lightA: 0x22d3ee, lightB: 0x1e1b4b, frame: 0x0b0d1f, rail: 0x311042, rim: 0x22d3ee, warm: 0xf43f5e, fx: 0x38bdf8, snow: false, emissiveRail: 0x2e083b },
+    ash:     { bg: 0x0b0707, fog: 0x0e0808, lightA: 0x57534e, lightB: 0x1c1917, frame: 0x1c1414, rail: 0x450a0a, rim: 0xf97316, warm: 0xdc2626, fx: 0xfb923c, snow: false, emissiveRail: 0x2a0505 }
   };
 
   let currentMapKey = 'classic';
-  let mode = 'bot'; // 'bot' | 'pvp' | 'free'
+  let mode = 'bot';
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 160);
@@ -217,7 +200,7 @@
   renderer.toneMappingExposure = 1.35;
   document.body.appendChild(renderer.domElement);
 
-  // === ЗВУК ===
+  // Звук
   let audioCtx = null, noiseBuf = null;
   function ensureAudio() {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -234,7 +217,7 @@
       const now = audioCtx.currentTime, k = Math.max(0.1, Math.min(1, intensity));
       const sub = audioCtx.createOscillator(), subGain = audioCtx.createGain();
       sub.type = 'sine';
-      sub.frequency.setValueAtTime((kind === 'break' ? 125 : 98) * (0.85 + 0.3 * massRatio), now);
+      sub.frequency.setValueAtTime((kind === 'break' ? 125 : 96) / Math.max(0.65, Math.min(1.4, massRatio)), now);
       sub.frequency.exponentialRampToValueAtTime(22, now + 0.28);
       subGain.gain.setValueAtTime(0.55 * k, now);
       subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
@@ -261,14 +244,12 @@
   const impactLight = new THREE.PointLight(0xffb703, 0, 22); impactLight.position.set(0, 2.4, 0); scene.add(impactLight);
   let impactLightLife = 0;
 
-  // === МЯГКИЕ ПРОЦЕДУРНЫЕ ТЕКСТУРЫ ЭФФЕКТОВ (без углов) ===
+  // Мягкие текстуры эффектов
   function makeRadialTex(innerColor, midColor) {
     const c = document.createElement('canvas'); c.width = 128; c.height = 128;
     const ctx = c.getContext('2d');
     const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 62);
-    g.addColorStop(0, innerColor);
-    g.addColorStop(0.45, midColor);
-    g.addColorStop(1, 'rgba(255,255,255,0)');
+    g.addColorStop(0, innerColor); g.addColorStop(0.45, midColor); g.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
     return new THREE.CanvasTexture(c);
   }
@@ -278,26 +259,20 @@
     const c = document.createElement('canvas'); c.width = 128; c.height = 128;
     const ctx = c.getContext('2d');
     const g = ctx.createRadialGradient(64, 64, 34, 64, 64, 62);
-    g.addColorStop(0, 'rgba(255,255,255,0)');
-    g.addColorStop(0.55, 'rgba(255,255,255,0.9)');
-    g.addColorStop(0.82, 'rgba(255,255,255,0.35)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.55, 'rgba(255,255,255,0.9)');
+    g.addColorStop(0.82, 'rgba(255,255,255,0.35)'); g.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
     return new THREE.CanvasTexture(c);
   })();
 
-  // Текстуры фигур
   const crackTexCache = { 0: [], 1: [] };
   function getCrackTexture(team, stage) {
     if (crackTexCache[team][stage]) return crackTexCache[team][stage];
     const c = document.createElement('canvas'); c.width = 256; c.height = 256;
     const ctx = c.getContext('2d');
     const grad = ctx.createLinearGradient(0, 0, 256, 0);
-    if (team === 0) {
-      grad.addColorStop(0, '#c4b59e'); grad.addColorStop(0.35, '#fbf6ec'); grad.addColorStop(0.75, '#e5d6be'); grad.addColorStop(1, '#a7977e');
-    } else {
-      grad.addColorStop(0, '#10141f'); grad.addColorStop(0.35, '#3d455c'); grad.addColorStop(0.75, '#202535'); grad.addColorStop(1, '#0b0e15');
-    }
+    if (team === 0) { grad.addColorStop(0, '#c4b59e'); grad.addColorStop(0.35, '#fbf6ec'); grad.addColorStop(0.75, '#e5d6be'); grad.addColorStop(1, '#a7977e'); }
+    else { grad.addColorStop(0, '#10141f'); grad.addColorStop(0.35, '#3d455c'); grad.addColorStop(0.75, '#202535'); grad.addColorStop(1, '#0b0e15'); }
     ctx.fillStyle = grad; ctx.fillRect(0, 0, 256, 256);
     if (stage > 0) {
       ctx.strokeStyle = team === 0 ? 'rgba(34,20,12,0.9)' : 'rgba(251,113,133,0.9)';
@@ -313,7 +288,6 @@
     crackTexCache[team][stage] = tex; return tex;
   }
 
-  // Текстура доски
   const boardCanvas = document.createElement('canvas'); boardCanvas.width = 1024; boardCanvas.height = 1280;
   const boardCtx = boardCanvas.getContext('2d');
   const boardTex = new THREE.CanvasTexture(boardCanvas);
@@ -326,31 +300,24 @@
       boardCtx.fillStyle = (r + col) % 2 === 0 ? hexA : hexB;
       boardCtx.fillRect(col * cw, r * ch, cw, ch);
     }
-    if (currentMapKey === 'xmas') {
-      boardCtx.strokeStyle = 'rgba(255,255,255,0.28)';
-      boardCtx.lineWidth = 4;
-      boardCtx.strokeRect(10, 10, boardCanvas.width - 20, boardCanvas.height - 20);
-    }
+    if (currentMapKey === 'xmas') { boardCtx.strokeStyle = 'rgba(255,255,255,0.28)'; boardCtx.lineWidth = 4; boardCtx.strokeRect(10, 10, boardCanvas.width - 20, boardCanvas.height - 20); }
     boardTex.needsUpdate = true;
   }
   function stampBoardScar(x, z, radius = 0.7) {
     const u = (x / BOARD_W + 0.5) * boardCanvas.width, v = (z / BOARD_D + 0.5) * boardCanvas.height;
     const rad = radius * (boardCanvas.width / BOARD_W);
     const g = boardCtx.createRadialGradient(u, v, rad * 0.1, u, v, rad);
-    g.addColorStop(0, 'rgba(8,8,12,0.72)');
-    g.addColorStop(0.6, 'rgba(20,16,14,0.32)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
+    g.addColorStop(0, 'rgba(8,8,12,0.72)'); g.addColorStop(0.6, 'rgba(20,16,14,0.32)'); g.addColorStop(1, 'rgba(0,0,0,0)');
     boardCtx.fillStyle = g; boardCtx.beginPath(); boardCtx.arc(u, v, rad, 0, Math.PI * 2); boardCtx.fill();
     boardTex.needsUpdate = true;
   }
 
-  // Доска
   const boardGroup = new THREE.Group(); scene.add(boardGroup);
   const frameMat = new THREE.MeshStandardMaterial({ color: 0x151822, roughness: 0.45, metalness: 0.35 });
   const baseSlab = new THREE.Mesh(new THREE.BoxGeometry(BOARD_W + 1.2, 0.72, BOARD_D + 1.2), frameMat);
   baseSlab.position.y = -0.38; baseSlab.receiveShadow = true; boardGroup.add(baseSlab);
 
-  const boardMat = new THREE.MeshStandardMaterial({ map: boardTex, roughness: currentMapKey === 'xmas' ? 0.22 : 0.52, metalness: 0.12 });
+  const boardMat = new THREE.MeshStandardMaterial({ map: boardTex, roughness: 0.52, metalness: 0.12 });
   const boardSurface = new THREE.Mesh(new THREE.BoxGeometry(BOARD_W, 0.14, BOARD_D), boardMat);
   boardSurface.position.y = -0.02; boardSurface.receiveShadow = true; boardGroup.add(boardSurface);
 
@@ -359,104 +326,69 @@
   const leftRail = new THREE.Mesh(sideGeo, railMat); leftRail.position.set(-HALF_W - 0.21, 0.16, 0); leftRail.castShadow = true; boardGroup.add(leftRail);
   const rightRail = new THREE.Mesh(sideGeo, railMat); rightRail.position.set(HALF_W + 0.21, 0.16, 0); rightRail.castShadow = true; boardGroup.add(rightRail);
 
-  // Мягкий ореол под захваченной фигурой
   const grabHalo = new THREE.Mesh(
     new THREE.PlaneGeometry(2.1, 2.1),
     new THREE.MeshBasicMaterial({ map: glowTex, color: 0xfde047, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })
   );
-  grabHalo.rotation.x = -Math.PI / 2; grabHalo.position.y = 0.08;
-  boardGroup.add(grabHalo);
+  grabHalo.rotation.x = -Math.PI / 2; grabHalo.position.y = 0.08; boardGroup.add(grabHalo);
 
-  // Снег для новогодней карты (лёгкий пул спрайтов)
   const snowList = [];
   function buildSnow(enabled) {
-    for (const s of snowList) boardGroup.remove(s.sprite);
-    snowList.length = 0;
+    for (const s of snowList) boardGroup.remove(s.sprite); snowList.length = 0;
     if (!enabled) return;
     for (let i = 0; i < 42; i++) {
       const mat = new THREE.SpriteMaterial({ map: glowTex, color: 0xe0f2fe, transparent: true, opacity: 0.55, depthWrite: false });
-      const sp = new THREE.Sprite(mat);
-      const sz = 0.16 + Math.random() * 0.22;
-      sp.scale.set(sz, sz, 1);
+      const sp = new THREE.Sprite(mat); const sz = 0.16 + Math.random() * 0.22; sp.scale.set(sz, sz, 1);
       sp.position.set((Math.random() - 0.5) * 14, Math.random() * 9, (Math.random() - 0.5) * 16);
-      boardGroup.add(sp);
-      snowList.push({ sprite: sp, speedY: 1.1 + Math.random() * 1.4, phase: Math.random() * 6.28 });
+      boardGroup.add(sp); snowList.push({ sprite: sp, speedY: 1.1 + Math.random() * 1.4, phase: Math.random() * 6.28 });
     }
   }
 
   function applyMap(key) {
-    currentMapKey = key;
-    const m = MAPS[key];
-    scene.background = new THREE.Color(m.bg);
-    scene.fog = new THREE.FogExp2(m.fog, 0.015);
-    frameMat.color.setHex(m.frame);
-    railMat.color.setHex(m.rail);
-    railMat.emissive.setHex(m.emissiveRail);
-    rimLight.color.setHex(m.rim);
-    warmLight.color.setHex(m.warm);
+    currentMapKey = key; const m = MAPS[key];
+    scene.background = new THREE.Color(m.bg); scene.fog = new THREE.FogExp2(m.fog, 0.015);
+    frameMat.color.setHex(m.frame); railMat.color.setHex(m.rail); railMat.emissive.setHex(m.emissiveRail);
+    rimLight.color.setHex(m.rim); warmLight.color.setHex(m.warm);
     boardMat.roughness = key === 'xmas' ? 0.2 : 0.5;
-    buildSnow(m.snow);
-    resetBoardTexture();
+    buildSnow(m.snow); resetBoardTexture();
   }
 
-  // === МЯГКИЕ ЭФФЕКТЫ (спрайты + плавные волны) ===
-  const vfxList = [];
-  const MAX_VFX = 64;
+  const vfxList = [], MAX_VFX = 64;
   function spawnSoftFX(x, z, colorHex, power = 1) {
-    const map = MAPS[currentMapKey];
-    const col = colorHex || map.fx;
-
-    // Расширяющаяся мягкая волна
+    const col = colorHex || MAPS[currentMapKey].fx;
     if (vfxList.length < MAX_VFX) {
       const wMat = new THREE.MeshBasicMaterial({ map: ringTex, color: col, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
       const wave = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), wMat);
-      wave.rotation.x = -Math.PI / 2; wave.position.set(x, 0.12, z);
-      boardGroup.add(wave);
+      wave.rotation.x = -Math.PI / 2; wave.position.set(x, 0.12, z); boardGroup.add(wave);
       vfxList.push({ mesh: wave, mat: wMat, type: 'wave', life: 0.42, maxLife: 0.42, maxScale: 1.8 + power * 2.2 });
     }
-
-    // Центральное свечение
     if (vfxList.length < MAX_VFX) {
       const gMat = new THREE.SpriteMaterial({ map: glowTex, color: 0xfff7ed, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending });
-      const gSp = new THREE.Sprite(gMat); gSp.position.set(x, 0.45, z); gSp.scale.setScalar(1.2 + power * 1.4);
-      boardGroup.add(gSp);
+      const gSp = new THREE.Sprite(gMat); gSp.position.set(x, 0.45, z); gSp.scale.setScalar(1.2 + power * 1.4); boardGroup.add(gSp);
       vfxList.push({ mesh: gSp, mat: gMat, type: 'glow', life: 0.24, maxLife: 0.24 });
     }
-
-    // Мягкий дым / пар / мороз
     const puffs = Math.min(5, 2 + Math.round(power * 2));
     for (let i = 0; i < puffs && vfxList.length < MAX_VFX; i++) {
       const a = Math.random() * Math.PI * 2, spd = 1.4 + Math.random() * 2.6 * power;
       const sMat = new THREE.SpriteMaterial({ map: smokeTex, color: currentMapKey === 'xmas' ? 0xdbeafe : 0xe2e8f0, transparent: true, opacity: 0.42, depthWrite: false });
-      const sp = new THREE.Sprite(sMat); sp.position.set(x, 0.35, z); const sz = 0.9 + Math.random() * 0.9; sp.scale.setScalar(sz);
-      boardGroup.add(sp);
+      const sp = new THREE.Sprite(sMat); sp.position.set(x, 0.35, z); const sz = 0.9 + Math.random() * 0.9; sp.scale.setScalar(sz); boardGroup.add(sp);
       vfxList.push({ mesh: sp, mat: sMat, type: 'smoke', vx: Math.cos(a) * spd, vy: 1.2 + Math.random() * 1.4, vz: Math.sin(a) * spd, life: 0.55, maxLife: 0.55 });
     }
   }
 
-  // Осколки
   const shardGeos = [new THREE.TetrahedronGeometry(0.28, 0), new THREE.BoxGeometry(0.42, 0.14, 0.18)];
   const pieceShardMat = [new THREE.MeshStandardMaterial({ map: getCrackTexture(0, 1), roughness: 0.42 }), new THREE.MeshStandardMaterial({ map: getCrackTexture(1, 1), roughness: 0.42 })];
-  const flyingShards = [];
-  const MAX_FLYING = 42;
-
+  const flyingShards = [], MAX_FLYING = 42;
   function spawnShard(x, y, z, team, dirX, dirZ, count, power) {
     const len = Math.hypot(dirX, dirZ) || 1, ndx = dirX / len, ndz = dirZ / len;
     for (let i = 0; i < count; i++) {
       while (flyingShards.length >= MAX_FLYING) boardGroup.remove(flyingShards.shift().mesh);
       const m = new THREE.Mesh(shardGeos[i % shardGeos.length], pieceShardMat[team]);
-      const s = 0.35 + Math.random() * 0.55; m.scale.setScalar(s);
+      m.scale.setScalar(0.35 + Math.random() * 0.55);
       m.position.set(x, y + 0.3, z); m.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
       boardGroup.add(m);
       const ang = (Math.random() - 0.5) * Math.PI * 1.8, sp = (3.5 + Math.random() * 7.5) * power;
-      flyingShards.push({
-        mesh: m,
-        vx: (ndx * 0.5 + Math.cos(ang) * 0.5) * sp,
-        vy: 3.5 + Math.random() * 6.5 * power,
-        vz: (ndz * 0.5 + Math.sin(ang) * 0.5) * sp,
-        rx: (Math.random() - 0.5) * 18, ry: (Math.random() - 0.5) * 18, rz: (Math.random() - 0.5) * 18,
-        life: 1.05
-      });
+      flyingShards.push({ mesh: m, vx: (ndx * 0.5 + Math.cos(ang) * 0.5) * sp, vy: 3.5 + Math.random() * 6.5 * power, vz: (ndz * 0.5 + Math.sin(ang) * 0.5) * sp, rx: (Math.random() - 0.5) * 18, ry: (Math.random() - 0.5) * 18, rz: (Math.random() - 0.5) * 18, life: 1.05 });
     }
   }
 
@@ -492,13 +424,14 @@
     return { group: g, mat, hpPivot, fill, fillMat };
   }
 
+  // Вес, сопротивление захвату, лимит броска и сила удара
   const SPECS = {
-    king:   { name: 'Король', r: 0.54, mass: 3.4, hp: 130, bounce: 0.55 },
-    queen:  { name: 'Ферзь',  r: 0.48, mass: 2.4, hp: 92,  bounce: 0.68 },
-    rook:   { name: 'Ладья',  r: 0.47, mass: 3.9, hp: 115, bounce: 0.50 },
-    knight: { name: 'Конь',   r: 0.44, mass: 1.9, hp: 74,  bounce: 0.78 },
-    bishop: { name: 'Слон',   r: 0.44, mass: 1.6, hp: 66,  bounce: 0.85 },
-    pawn:   { name: 'Пешка',  r: 0.39, mass: 1.0, hp: 48,  bounce: 0.72 },
+    king:   { name: 'Король · тяжёлый',  r: 0.54, mass: 5.5, hp: 145, bounce: 0.45, lift: 0.34, grip: 6.5,  maxThrow: 9.5,  dmgOut: 1.65, damp: 0.10 },
+    rook:   { name: 'Ладья · таран',     r: 0.47, mass: 5.0, hp: 125, bounce: 0.42, lift: 0.40, grip: 7.5,  maxThrow: 11.2, dmgOut: 1.75, damp: 0.12 },
+    queen:  { name: 'Ферзь · массивный', r: 0.48, mass: 3.8, hp: 98,  bounce: 0.58, lift: 0.55, grip: 10.0, maxThrow: 13.5, dmgOut: 1.45, damp: 0.16 },
+    knight: { name: 'Конь · средний',    r: 0.44, mass: 2.3, hp: 76,  bounce: 0.72, lift: 0.78, grip: 14.0, maxThrow: 16.5, dmgOut: 1.05, damp: 0.22 },
+    bishop: { name: 'Слон · лёгкий',     r: 0.44, mass: 1.7, hp: 66,  bounce: 0.80, lift: 0.90, grip: 16.5, maxThrow: 18.5, dmgOut: 0.85, damp: 0.28 },
+    pawn:   { name: 'Пешка · лёгкая',    r: 0.39, mass: 1.0, hp: 48,  bounce: 0.68, lift: 1.02, grip: 20.0, maxThrow: 20.5, dmgOut: 0.65, damp: 0.30 },
   };
 
   let turn = 0, score = [0, 0], combo = 0;
@@ -507,34 +440,24 @@
   let camPushX = 0, camPushZ = 0, camShake = 0;
 
   // Параллакс включён всегда
-  let gyroEnabled = false;
-  let parallaxX = 0, parallaxZ = 0, targetParallaxX = 0, targetParallaxZ = 0;
+  let gyroEnabled = false, parallaxX = 0, parallaxZ = 0, targetParallaxX = 0, targetParallaxZ = 0;
   function onDeviceOrientation(e) {
     targetParallaxX = Math.max(-0.06, Math.min(0.06, -(e.gamma || 0) * 0.0013));
     targetParallaxZ = Math.max(-0.05, Math.min(0.05, ((e.beta || 45) - 45) * 0.0011));
   }
   async function requestGyroOnce() {
-    if (gyroEnabled) return;
-    gyroEnabled = true;
+    if (gyroEnabled) return; gyroEnabled = true;
     try {
       if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-        if (await DeviceOrientationEvent.requestPermission() === 'granted') {
-          window.addEventListener('deviceorientation', onDeviceOrientation);
-        }
-      } else {
-        window.addEventListener('deviceorientation', onDeviceOrientation);
-      }
+        if (await DeviceOrientationEvent.requestPermission() === 'granted') window.addEventListener('deviceorientation', onDeviceOrientation);
+      } else window.addEventListener('deviceorientation', onDeviceOrientation);
     } catch (_) {}
   }
 
   function triggerFlash(alpha = 0.4) { flashEl.style.opacity = String(alpha); setTimeout(() => { flashEl.style.opacity = '0'; }, 80); }
   function showCombo(n) { if (n < 2) return; comboPop.textContent = `x${n}`; comboPop.style.opacity = '1'; comboPop.style.transform = 'scale(1.2)'; setTimeout(() => { comboPop.style.transform = 'scale(1)'; }, 90); setTimeout(() => { comboPop.style.opacity = '0'; }, 900); }
 
-  function clearAll() {
-    for (const p of pieces) boardGroup.remove(p.mesh); pieces = [];
-    for (const s of flyingShards) boardGroup.remove(s.mesh); flyingShards.length = 0;
-    resetBoardTexture();
-  }
+  function clearAll() { for (const p of pieces) boardGroup.remove(p.mesh); pieces = []; for (const s of flyingShards) boardGroup.remove(s.mesh); flyingShards.length = 0; resetBoardTexture(); }
 
   function addPiece(team, type, x, z) {
     const spec = SPECS[type], tex = getCrackTexture(team, 0), built = buildPieceMesh(type, team, tex);
@@ -543,7 +466,9 @@
       team, type, mesh: built.group, mat: built.mat, hpPivot: built.hpPivot, fill: built.fill, fillMat: built.fillMat,
       crackStage: 0, x, z, targetX: x, targetZ: z, y: 0, vx: 0, vy: 0, vz: 0,
       falling: false, fallRotX: 0, fallRotZ: 0, tiltX: 0, tiltZ: 0, vTiltX: 0, vTiltZ: 0,
-      r: spec.r, mass: spec.mass, hp: spec.hp, maxHp: spec.hp, bounce: spec.bounce, alive: true, grabbed: false
+      r: spec.r, mass: spec.mass, hp: spec.hp, maxHp: spec.hp, bounce: spec.bounce,
+      lift: spec.lift, grip: spec.grip, maxThrow: spec.maxThrow, dmgOut: spec.dmgOut, damp: spec.damp,
+      alive: true, grabbed: false
     });
   }
 
@@ -557,7 +482,7 @@
     if (!p.alive) return;
     p.alive = false; p.mesh.visible = false; combo++; showCombo(combo);
     hitstop = Math.max(hitstop, p.type === 'king' ? 0.1 : 0.06);
-    playImpactSound('break', 1.0, p.mass / 2.2); triggerFlash(0.45);
+    playImpactSound('break', 1.0, p.mass / 2.5); triggerFlash(0.45);
     stampBoardScar(p.x, p.z, p.type === 'king' ? 1.15 : 0.75);
     spawnSoftFX(p.x, p.z, p.type === 'queen' ? 0xf43f5e : 0xf59e0b, p.type === 'king' ? 1.8 : 1.25);
     spawnShard(p.x, 0.45, p.z, p.team, nx, nz, p.type === 'king' ? 14 : 9, 1.2);
@@ -569,15 +494,12 @@
     if (!p.alive || p.falling) return;
     p.hp -= dmg; updateHpBar(p);
     if (p.hp <= 0) shatterPiece(p, nx, nz);
-    else spawnShard(p.x, 0.5, p.z, p.team, nx, nz, 2, 0.75);
+    else spawnShard(p.x, 0.5, p.z, p.team, nx, nz, 2, 0.7);
   }
 
   function updateUI() {
     scoreEl.textContent = `${score[0]}:${score[1]}`;
-    if (!gameOver) {
-      if (mode === 'free') statusEl.textContent = 'Свободный';
-      else statusEl.textContent = turn === 0 ? 'Белые' : (mode === 'bot' ? 'Бот' : 'Чёрные');
-    }
+    if (!gameOver) statusEl.textContent = mode === 'free' ? 'Свободный' : (turn === 0 ? 'Белые' : (mode === 'bot' ? 'Бот' : 'Чёрные'));
   }
 
   function initRound() {
@@ -590,16 +512,14 @@
     updateUI();
   }
 
-  // === ПЛАВНЫЙ РУЧНОЙ ЗАХВАТ И БРОСОК ===
-  const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.65);
+  // Захват с весовым поводком
+  const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.5);
   let grabbed = null, lastPointerTime = 0, lastHit = null, throwVx = 0, throwVz = 0;
 
   function rayToHandPlane(clientX, clientY) {
     const rect = renderer.domElement.getBoundingClientRect();
-    pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-    pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-    raycaster.setFromCamera(pointer, camera);
-    const hit = new THREE.Vector3();
+    pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1; pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera); const hit = new THREE.Vector3();
     if (!raycaster.ray.intersectPlane(plane, hit)) return null;
     return hit.applyMatrix4(new THREE.Matrix4().copy(boardGroup.matrixWorld).invert());
   }
@@ -616,40 +536,38 @@
   }
 
   function onDown(e) {
-    requestGyroOnce();
-    ensureAudio();
+    requestGyroOnce(); ensureAudio();
     if (menuEl && !menuEl.classList.contains('hidden')) return;
-    if (gameOver || flip.active) return;
-    if (mode === 'bot' && turn === 1) return;
-    if (mode !== 'free' && waitingTurn) return;
-
-    const hit = rayToHandPlane(e.clientX, e.clientY);
-    if (!hit) return;
-    const p = pickPiece(hit);
-    if (!p) return;
-
+    if (gameOver || flip.active || (mode === 'bot' && turn === 1) || (mode !== 'free' && waitingTurn)) return;
+    const hit = rayToHandPlane(e.clientX, e.clientY); if (!hit) return;
+    const p = pickPiece(hit); if (!p) return;
     grabbed = p; p.grabbed = true; p.vx = 0; p.vz = 0;
-    p.targetX = hit.x; p.targetZ = hit.z;
+    p.targetX = p.x; p.targetZ = p.z;
     lastHit = hit.clone(); lastPointerTime = performance.now();
     throwVx = 0; throwVz = 0; combo = 0;
-    skillBadge.textContent = `${SPECS[p.type].name} · отпусти для броска`;
-    skillBadge.style.opacity = '1';
+    skillBadge.textContent = SPECS[p.type].name; skillBadge.style.opacity = '1';
   }
 
   function onMove(e) {
     if (!grabbed) return;
-    const hit = rayToHandPlane(e.clientX, e.clientY);
-    if (!hit) return;
-    const now = performance.now();
-    const dtPtr = Math.max(0.008, (now - lastPointerTime) / 1000);
+    const hit = rayToHandPlane(e.clientX, e.clientY); if (!hit) return;
+    const now = performance.now(), dtPtr = Math.max(0.008, (now - lastPointerTime) / 1000);
     if (lastHit) {
-      const instVx = (hit.x - lastHit.x) / dtPtr;
-      const instVz = (hit.z - lastHit.z) / dtPtr;
-      throwVx = throwVx * 0.55 + instVx * 0.45;
-      throwVz = throwVz * 0.55 + instVz * 0.45;
+      const instVx = (hit.x - lastHit.x) / dtPtr, instVz = (hit.z - lastHit.z) / dtPtr;
+      throwVx = throwVx * 0.55 + instVx * 0.45; throwVz = throwVz * 0.55 + instVz * 0.45;
     }
-    grabbed.targetX = Math.max(-HALF_W - 1.2, Math.min(HALF_W + 1.2, hit.x));
-    grabbed.targetZ = Math.max(-HALF_D - 1.2, Math.min(HALF_D + 1.2, hit.z));
+    // Нельзя засунуть захваченную фигуру за край доски рукой
+    const clampedX = Math.max(-HALF_W + grabbed.r, Math.min(HALF_W - grabbed.r, hit.x));
+    const clampedZ = Math.max(-HALF_D + grabbed.r, Math.min(HALF_D - grabbed.r, hit.z));
+    // Ограничение длины поводка от текущей позиции фигуры (тяжёлые не утаскиваются далеко)
+    const maxLeash = Math.max(0.9, 3.2 - grabbed.mass * 0.36);
+    const dx = clampedX - grabbed.x, dz = clampedZ - grabbed.z, dist = Math.hypot(dx, dz);
+    if (dist > maxLeash) {
+      grabbed.targetX = grabbed.x + (dx / dist) * maxLeash;
+      grabbed.targetZ = grabbed.z + (dz / dist) * maxLeash;
+    } else {
+      grabbed.targetX = clampedX; grabbed.targetZ = clampedZ;
+    }
     lastHit = hit.clone(); lastPointerTime = now;
   }
 
@@ -658,67 +576,39 @@
     const p = grabbed; p.grabbed = false; grabbed = null; lastHit = null;
     skillBadge.style.opacity = '0'; grabHalo.material.opacity = 0;
 
-    // Плавный бросок с лимитом скорости
-    const maxSp = 22;
     const spd = Math.hypot(throwVx, throwVz);
-    const scale = spd > maxSp ? maxSp / spd : 1;
-    p.vx = throwVx * scale * 0.82;
-    p.vz = throwVz * scale * 0.82;
-    p.vTiltZ += -p.vx * 0.35;
-    p.vTiltX += p.vz * 0.35;
-    if (spd > 2.2) playImpactSound('clack', Math.min(1, spd / 18), p.mass / 2);
-
+    const scale = spd > p.maxThrow ? p.maxThrow / spd : 1;
+    p.vx = throwVx * scale * 0.72;
+    p.vz = throwVz * scale * 0.72;
+    p.vTiltZ += -p.vx * (0.42 / Math.sqrt(p.mass));
+    p.vTiltX += p.vz * (0.42 / Math.sqrt(p.mass));
+    if (spd > 2.5) playImpactSound('clack', Math.min(1, spd / 18), p.mass / 2.5);
     if (mode !== 'free') { waitingTurn = true; turnTimer = 0; }
   }
 
   renderer.domElement.addEventListener('pointerdown', onDown);
-  window.addEventListener('pointermove', onMove);
-  window.addEventListener('pointerup', onUp);
-  window.addEventListener('pointercancel', onUp);
+  window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp);
 
-  // Меню и кнопки
-  document.querySelectorAll('.mode-btn').forEach(btn => {
-    btn.onclick = () => {
-      document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      mode = btn.dataset.mode;
-    };
-  });
-  document.querySelectorAll('.map-btn').forEach(btn => {
-    btn.onclick = () => {
-      document.querySelectorAll('.map-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      applyMap(btn.dataset.map);
-    };
-  });
+  document.querySelectorAll('.mode-btn').forEach(btn => { btn.onclick = () => { document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active')); btn.classList.add('active'); mode = btn.dataset.mode; }; });
+  document.querySelectorAll('.map-btn').forEach(btn => { btn.onclick = () => { document.querySelectorAll('.map-btn').forEach(b => b.classList.remove('active')); btn.classList.add('active'); applyMap(btn.dataset.map); }; });
   btnPlay.onclick = () => { menuEl.classList.add('hidden'); document.body.classList.remove('menu-open'); initRound(); };
   btnMenu.onclick = () => { menuEl.classList.remove('hidden'); document.body.classList.add('menu-open'); };
   btnOverlayMenu.onclick = () => { overlay.style.display = 'none'; menuEl.classList.remove('hidden'); document.body.classList.add('menu-open'); };
-  btnReset.onclick = initRound;
-  btnAgain.onclick = initRound;
+  btnReset.onclick = initRound; btnAgain.onclick = initRound;
   btnFs.onclick = async () => { document.body.classList.add('cinema'); try { const t = document.documentElement; if (!document.fullscreenElement && t.requestFullscreen) await t.requestFullscreen(); } catch (_) {} };
   exitCinema.onclick = async () => { document.body.classList.remove('cinema'); try { if (document.fullscreenElement && document.exitFullscreen) await document.exitFullscreen(); } catch (_) {} };
 
   function botThrow() {
-    const bots = pieces.filter(p => p.alive && !p.falling && p.team === 1);
-    const users = pieces.filter(p => p.alive && !p.falling && p.team === 0);
+    const bots = pieces.filter(p => p.alive && !p.falling && p.team === 1), users = pieces.filter(p => p.alive && !p.falling && p.team === 0);
     if (!bots.length || !users.length) return;
-    const shooter = bots[Math.floor(Math.random() * bots.length)];
-    const target = users[Math.floor(Math.random() * users.length)];
-    const dx = target.x - shooter.x + (Math.random() - 0.5) * 1.4;
-    const dz = target.z - shooter.z + (Math.random() - 0.5) * 1.2;
-    const d = Math.hypot(dx, dz) || 1;
-    const sp = 9.5 + Math.random() * 6.5;
+    const shooter = bots[Math.floor(Math.random() * bots.length)], target = users[Math.floor(Math.random() * users.length)];
+    const dx = target.x - shooter.x + (Math.random() - 0.5) * 1.4, dz = target.z - shooter.z + (Math.random() - 0.5) * 1.2, d = Math.hypot(dx, dz) || 1;
+    const sp = Math.min(shooter.maxThrow * 0.85, 8.5 + Math.random() * 5.5);
     shooter.vx = (dx / d) * sp; shooter.vz = (dz / d) * sp;
-    combo = 0;
-    playImpactSound('clack', 0.55, shooter.mass / 2);
-    waitingTurn = true; turnTimer = 0;
+    combo = 0; playImpactSound('clack', 0.5, shooter.mass / 2.5); waitingTurn = true; turnTimer = 0;
   }
 
-  function startFlip() {
-    flip.active = true; flip.t = 0; flip.fromY = flip.curY; flip.toY = flip.curY + Math.PI;
-    playImpactSound('clack', 0.45, 1.3);
-  }
+  function startFlip() { flip.active = true; flip.t = 0; flip.fromY = flip.curY; flip.toY = flip.curY + Math.PI; playImpactSound('clack', 0.45, 1.3); }
 
   let lastTime = performance.now();
   function animate(now) {
@@ -726,7 +616,6 @@
     const rawDt = Math.min(0.033, (now - lastTime) / 1000); lastTime = now;
     if (hitstop > 0) { hitstop -= rawDt; renderer.render(scene, camera); return; }
     const dt = rawDt;
-
     if (impactLightLife > 0) { impactLightLife -= dt; impactLight.intensity = Math.max(0, impactLightLife * 42); }
 
     if (flip.active) {
@@ -735,47 +624,41 @@
       if (u >= 1) { flip.active = false; flip.curY = flip.toY % (Math.PI * 2); updateUI(); }
     }
 
-    // Параллакс всегда активен
     parallaxX += (targetParallaxX - parallaxX) * Math.min(1, dt * 6);
     parallaxZ += (targetParallaxZ - parallaxZ) * Math.min(1, dt * 6);
     boardGroup.rotation.set(parallaxZ, flip.curY, parallaxX);
-    rimLight.position.x = -7 + parallaxX * 45;
-    warmLight.position.x = 7 + parallaxX * 45;
+    rimLight.position.x = -7 + parallaxX * 45; warmLight.position.x = 7 + parallaxX * 45;
 
-    // Снег
     for (const s of snowList) {
-      s.phase += dt * 1.4;
-      s.sprite.position.y -= s.speedY * dt;
-      s.sprite.position.x += Math.sin(s.phase) * 0.4 * dt;
+      s.phase += dt * 1.4; s.sprite.position.y -= s.speedY * dt; s.sprite.position.x += Math.sin(s.phase) * 0.4 * dt;
       if (s.sprite.position.y < -0.5) s.sprite.position.y = 8.5;
     }
 
-    // Плавное следование захваченной фигуры
     if (grabbed && grabbed.alive) {
-      const k = Math.min(1, dt * 18);
+      const k = Math.min(1, dt * grabbed.grip);
+      const prevX = grabbed.x, prevZ = grabbed.z;
       grabbed.x += (grabbed.targetX - grabbed.x) * k;
       grabbed.z += (grabbed.targetZ - grabbed.z) * k;
-      grabbed.y += (0.88 - grabbed.y) * Math.min(1, dt * 14);
-      grabbed.tiltZ += (-throwVx * 0.014 - grabbed.tiltZ) * Math.min(1, dt * 10);
-      grabbed.tiltX += (throwVz * 0.014 - grabbed.tiltX) * Math.min(1, dt * 10);
+      grabbed.vx = (grabbed.x - prevX) / Math.max(0.008, dt);
+      grabbed.vz = (grabbed.z - prevZ) / Math.max(0.008, dt);
+      grabbed.y += (grabbed.lift - grabbed.y) * Math.min(1, dt * 10);
+      grabbed.tiltZ += (-throwVx * 0.008 / Math.sqrt(grabbed.mass) - grabbed.tiltZ) * Math.min(1, dt * 8);
+      grabbed.tiltX += (throwVz * 0.008 / Math.sqrt(grabbed.mass) - grabbed.tiltX) * Math.min(1, dt * 8);
       grabHalo.position.set(grabbed.x, 0.08, grabbed.z);
-      grabHalo.material.opacity = 0.55;
+      grabHalo.material.opacity = 0.42;
     }
 
-    // Физика
-    const subSteps = 2, subDt = dt / subSteps;
-    let moving = 0;
+    const subSteps = 2, subDt = dt / subSteps; let moving = 0;
     for (let s = 0; s < subSteps; s++) {
       for (const p of pieces) {
         if (!p.alive || p.falling || p.grabbed) continue;
         p.x += p.vx * subDt; p.z += p.vz * subDt;
-        p.vx *= Math.pow(0.24, subDt); p.vz *= Math.pow(0.24, subDt);
-        if (p.x - p.r < -HALF_W) { p.x = -HALF_W + p.r; p.vx = Math.abs(p.vx) * 0.72; }
-        if (p.x + p.r > HALF_W) { p.x = HALF_W - p.r; p.vx = -Math.abs(p.vx) * 0.72; }
-        if ((p.z + p.r > HALF_D + 0.1 && p.vz > 3.2) || (p.z - p.r < -HALF_D - 0.1 && p.vz < -3.2)) {
-          p.falling = true; p.vy = -3.2;
-          p.fallRotX = p.vz >= 0 ? 4.2 : -4.2;
-          p.fallRotZ = (Math.random() - 0.5) * 3.5;
+        p.vx *= Math.pow(p.damp, subDt); p.vz *= Math.pow(p.damp, subDt);
+        if (p.x - p.r < -HALF_W) { p.x = -HALF_W + p.r; p.vx = Math.abs(p.vx) * p.bounce; }
+        if (p.x + p.r > HALF_W) { p.x = HALF_W - p.r; p.vx = -Math.abs(p.vx) * p.bounce; }
+        const fallSpeed = 3.6 + p.mass * 0.65;
+        if ((p.z + p.r > HALF_D + 0.12 && p.vz > fallSpeed) || (p.z - p.r < -HALF_D - 0.12 && p.vz < -fallSpeed)) {
+          p.falling = true; p.vy = -3.2; p.fallRotX = p.vz >= 0 ? 4.0 : -4.0; p.fallRotZ = (Math.random() - 0.5) * 3.2;
           playImpactSound('break', 0.7, p.mass / 2.5);
         }
       }
@@ -790,21 +673,21 @@
             if (!b.grabbed) { b.x += nx * ov * (a.mass / tot); b.z += nz * ov * (a.mass / tot); }
             const vn = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
             if (vn < 0) {
-              const imp = -(1 + Math.min(a.bounce, b.bounce) * 0.8) * vn / (1 / a.mass + 1 / b.mass);
+              const imp = -(1 + Math.min(a.bounce, b.bounce) * 0.75) * vn / (1 / a.mass + 1 / b.mass);
               if (!a.grabbed) { a.vx -= (imp / a.mass) * nx; a.vz -= (imp / a.mass) * nz; }
               if (!b.grabbed) { b.vx += (imp / b.mass) * nx; b.vz += (imp / b.mass) * nz; }
               const impact = Math.abs(vn);
-              if (impact > 1.3 && s === 0) {
-                const intensity = Math.min(1, impact / 10), cx = (a.x + b.x) * 0.5, cz = (a.z + b.z) * 0.5;
-                playImpactSound('clack', intensity, Math.max(a.mass, b.mass) / 2.2);
-                spawnSoftFX(cx, cz, MAPS[currentMapKey].fx, 0.7 + intensity * 1.1);
-                spawnShard(cx, 0.35, cz, a.team, nx, nz, impact > 6 ? 3 : 1, 0.75);
-                camShake = Math.max(camShake, intensity * 0.5);
-                impactLight.position.set(cx, 1.8, cz); impactLight.color.setHex(MAPS[currentMapKey].fx); impactLight.intensity = 6 + intensity * 7; impactLightLife = 0.16;
-                if (impact > 7.5) { hitstop = Math.max(hitstop, 0.045); triggerFlash(0.28); stampBoardScar(cx, cz, 0.55); }
+              if (impact > 1.5 && s === 0) {
+                const intensity = Math.min(1, impact / 11), cx = (a.x + b.x) * 0.5, cz = (a.z + b.z) * 0.5;
+                playImpactSound('clack', intensity, Math.max(a.mass, b.mass) / 2.5);
+                spawnSoftFX(cx, cz, MAPS[currentMapKey].fx, 0.65 + intensity * 1.0);
+                spawnShard(cx, 0.35, cz, a.team, nx, nz, impact > 7 ? 3 : 1, 0.7);
+                camShake = Math.max(camShake, intensity * 0.45);
+                impactLight.position.set(cx, 1.8, cz); impactLight.color.setHex(MAPS[currentMapKey].fx); impactLight.intensity = 5 + intensity * 6; impactLightLife = 0.15;
+                if (impact > 8.5) { hitstop = Math.max(hitstop, 0.04); triggerFlash(0.24); stampBoardScar(cx, cz, 0.5); }
                 if (a.team !== b.team) {
-                  damagePiece(a, impact * 2.8 * (b.mass / a.mass), -nx, -nz);
-                  damagePiece(b, impact * 2.8 * (a.mass / b.mass), nx, nz);
+                  damagePiece(a, impact * 2.1 * (b.mass / a.mass) * b.dmgOut, -nx, -nz);
+                  damagePiece(b, impact * 2.1 * (a.mass / b.mass) * a.dmgOut, nx, nz);
                 }
               }
             }
@@ -823,19 +706,16 @@
         continue;
       }
       const sp = Math.hypot(p.vx, p.vz);
-      if (sp < 0.14 && !p.grabbed) { p.vx = 0; p.vz = 0; } else if (!p.grabbed) moving++;
-      if (!p.grabbed && p.y > 0) p.y = Math.max(0, p.y - 11 * dt);
+      if (sp < 0.15 && !p.grabbed) { p.vx = 0; p.vz = 0; } else if (!p.grabbed) moving++;
+      if (!p.grabbed && p.y > 0) p.y = Math.max(0, p.y - 12 * dt);
       if (!p.grabbed) {
         p.tiltX += p.vTiltX * dt; p.tiltZ += p.vTiltZ * dt;
-        p.vTiltX += (-p.tiltX * 42 - p.vTiltX * 8.5) * dt;
-        p.vTiltZ += (-p.tiltZ * 42 - p.vTiltZ * 8.5) * dt;
+        p.vTiltX += (-p.tiltX * 46 - p.vTiltX * 9.5) * dt; p.vTiltZ += (-p.tiltZ * 46 - p.vTiltZ * 9.5) * dt;
       }
-      p.mesh.position.set(p.x, p.y, p.z);
-      p.mesh.rotation.set(p.tiltX, sp * 0.05, p.tiltZ);
+      p.mesh.position.set(p.x, p.y, p.z); p.mesh.rotation.set(p.tiltX, sp * 0.04, p.tiltZ);
       if (p.hpPivot.visible) p.hpPivot.lookAt(camera.position);
     }
 
-    // Осколки
     for (let i = flyingShards.length - 1; i >= 0; i--) {
       const d = flyingShards[i]; d.vy -= 24 * dt;
       d.mesh.position.x += d.vx * dt; d.mesh.position.y += d.vy * dt; d.mesh.position.z += d.vz * dt;
@@ -843,11 +723,9 @@
         d.mesh.position.y = 0.12; d.vy = Math.abs(d.vy) * 0.42; d.vx *= 0.65; d.vz *= 0.65;
       }
       d.mesh.rotation.x += d.rx * dt; d.mesh.rotation.y += d.ry * dt; d.mesh.rotation.z += d.rz * dt;
-      d.life -= dt;
-      if (d.life <= 0 || d.mesh.position.y < -13) { boardGroup.remove(d.mesh); flyingShards.splice(i, 1); }
+      d.life -= dt; if (d.life <= 0 || d.mesh.position.y < -13) { boardGroup.remove(d.mesh); flyingShards.splice(i, 1); }
     }
 
-    // Мягкие эффекты
     for (let i = vfxList.length - 1; i >= 0; i--) {
       const v = vfxList[i]; v.life -= dt; const t = 1 - v.life / v.maxLife;
       if (v.type === 'wave') { v.mesh.scale.setScalar(1 + t * v.maxScale); v.mat.opacity = (1 - t) * 0.85; }
@@ -856,43 +734,26 @@
       if (v.life <= 0) { boardGroup.remove(v.mesh); v.mat.dispose(); vfxList.splice(i, 1); }
     }
 
-    // Победа
-    if (!gameOver && !menuEl.classList.contains('hidden') === false) {
-      const k0 = pieces.some(p => p.alive && p.team === 0 && p.type === 'king');
-      const k1 = pieces.some(p => p.alive && p.team === 1 && p.type === 'king');
-      if (!k0 || !k1) {
-        gameOver = true;
-        if (!k1) { score[0]++; winText.textContent = 'Белые победили!'; }
-        else { score[1]++; winText.textContent = mode === 'bot' ? 'Бот победил!' : 'Чёрные победили!'; }
-        updateUI(); overlay.style.display = 'flex';
-      }
+    if (!gameOver && menuEl.classList.contains('hidden')) {
+      const k0 = pieces.some(p => p.alive && p.team === 0 && p.type === 'king'), k1 = pieces.some(p => p.alive && p.team === 1 && p.type === 'king');
+      if (!k0 || !k1) { gameOver = true; if (!k1) { score[0]++; winText.textContent = 'Белые победили!'; } else { score[1]++; winText.textContent = mode === 'bot' ? 'Бот победил!' : 'Чёрные победили!'; } updateUI(); overlay.style.display = 'flex'; }
     }
 
-    // Очередность в Бот / 2P
     const anyFalling = pieces.some(p => p.falling);
     if (mode !== 'free' && waitingTurn && !gameOver && !flip.active && !anyFalling && !grabbed) {
       turnTimer += dt;
-      if (moving === 0 || turnTimer > 2.8) {
-        waitingTurn = false; turn = 1 - turn; updateUI();
-        if (mode === 'pvp') startFlip();
-        else if (turn === 1) botTimer = 0.55;
-      }
+      if (moving === 0 || turnTimer > 2.8) { waitingTurn = false; turn = 1 - turn; updateUI(); if (mode === 'pvp') startFlip(); else if (turn === 1) botTimer = 0.55; }
     }
-    if (mode === 'bot' && turn === 1 && !gameOver && !waitingTurn && !flip.active && !anyFalling) {
-      botTimer -= dt; if (botTimer <= 0) botThrow();
-    }
+    if (mode === 'bot' && turn === 1 && !gameOver && !waitingTurn && !flip.active && !anyFalling) { botTimer -= dt; if (botTimer <= 0) botThrow(); }
 
     camShake *= Math.pow(0.04, dt); camPushX *= Math.pow(0.02, dt); camPushZ *= Math.pow(0.02, dt);
     const aspect = window.innerWidth / window.innerHeight, distCam = aspect < 0.72 ? 19.4 : 15.4;
     camera.position.set(camPushX + (Math.random() - 0.5) * camShake, distCam * 0.88 + (Math.random() - 0.5) * camShake, distCam * 0.56 + camPushZ);
-    camera.lookAt(0, 0.25, 0);
-    renderer.render(scene, camera);
+    camera.lookAt(0, 0.25, 0); renderer.render(scene, camera);
   }
 
   window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
-  applyMap('classic');
-  initRound();
-  requestAnimationFrame(animate);
+  applyMap('classic'); initRound(); requestAnimationFrame(animate);
 })();
 </script>
 </body>
