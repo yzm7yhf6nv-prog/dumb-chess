@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Шахматы 3D — v19</title>
+  <title>Шахматы 3D — v20</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
@@ -33,22 +33,13 @@
 
     #menu { position: fixed; inset: 0; z-index: 25; display: flex; align-items: center; justify-content: center; padding: 14px; background: rgba(4, 5, 10, 0.88); backdrop-filter: blur(8px); }
     #menu.hidden { display: none; }
-    .menu-card { width: min(500px, 100%); max-height: 92dvh; overflow-y: auto; background: rgba(11, 15, 26, 0.96); border: 1px solid rgba(255,255,255,0.16); border-radius: 22px; padding: 18px; }
+    .menu-card { width: min(480px, 100%); max-height: 92dvh; overflow-y: auto; background: rgba(11, 15, 26, 0.96); border: 1px solid rgba(255,255,255,0.16); border-radius: 22px; padding: 18px; }
     .sec-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #cbd5e1; margin: 12px 0 6px; font-weight: 800; }
     .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
     .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
-    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
-    .grid-6 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+    .grid-6 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
     .map-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border-radius: 12px; text-align: left; }
     .map-btn small { font-size: 10px; opacity: 0.72; }
-    .toggle-row { display: flex; flex-wrap: wrap; gap: 6px; }
-    .toggle-btn { flex: 1 1 46%; text-align: left; }
-    .custom-box { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; padding: 10px; }
-    .custom-box label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: #cbd5e1; }
-    .custom-box input, .custom-box select { background: #141a29; color: #fff; border: 1px solid rgba(255,255,255,0.18); border-radius: 8px; padding: 5px 7px; font-size: 12px; }
-    .counts-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
-    .counts-grid label { display: flex; justify-content: space-between; align-items: center; gap: 4px; font-size: 11px; background: rgba(255,255,255,0.03); padding: 4px 6px; border-radius: 8px; }
-    .counts-grid input { width: 44px; text-align: center; background: #141a29; color: #fff; border: 1px solid rgba(255,255,255,0.18); border-radius: 6px; padding: 3px; font-size: 12px; }
     #btnPlay { margin-top: 14px; width: 100%; padding: 13px; font-size: 15px; border-radius: 13px; background: linear-gradient(135deg, #ef4444, #f97316); }
 
     #overlay { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 10px; background: rgba(4, 5, 10, 0.86); }
@@ -91,14 +82,12 @@
 
   <div id="menu">
     <div class="menu-card">
-      <h1 style="margin:0;font-size:23px;">Шахматы 3D · v19</h1>
+      <h1 style="margin:0;font-size:23px;">Шахматы 3D · v20</h1>
 
-      <div class="sec-label">Правила и режим</div>
+      <div class="sec-label">Правила</div>
       <div class="grid-2">
         <button class="rule-btn active" data-rule="smash">Физика-замес</button>
-        <button class="rule-btn" data-rule="classic">Обычные + разрушения</button>
-        <button class="rule-btn" data-rule="lava">Пол — это лава</button>
-        <button class="rule-btn" data-rule="custom">Кастом-песочница</button>
+        <button class="rule-btn" data-rule="chess">Обычные + разрушения</button>
       </div>
 
       <div class="sec-label">Управление</div>
@@ -114,17 +103,17 @@
         <button class="opp-btn" data-opp="pvp">2P (без авто-крутки)</button>
       </div>
 
-      <div class="sec-label">Карта (независимо от скина)</div>
+      <div class="sec-label">Карта</div>
       <div class="grid-2">
         <button class="map-btn active" data-map="classic">Классика<small>Мрамор и нуар</small></button>
-        <button class="map-btn" data-map="xmas">Зима / Лёд<small>Скользко, сосульки, провал</small></button>
-        <button class="map-btn" data-map="neon">Неон<small>Импульсы и сетка</small></button>
-        <button class="map-btn" data-map="ash">Лава / Пепел<small>Разливы и ожоги</small></button>
-        <button class="map-btn" data-map="minecraft">Майнкрафт<small>Воксели и криперы</small></button>
+        <button class="map-btn" data-map="xmas">Зима / Лёд<small>Скользко и снег</small></button>
+        <button class="map-btn" data-map="neon">Неон<small>Импульсы и хром</small></button>
+        <button class="map-btn" data-map="ash">Лава / Пепел<small>Угли и дым</small></button>
+        <button class="map-btn" data-map="minecraft">Майнкрафт<small>Воксели</small></button>
         <button class="map-btn" data-map="random">Рандом карты<small>Каждый раунд разная</small></button>
       </div>
 
-      <div class="sec-label">Скин фигур (контраст отыгрывается)</div>
+      <div class="sec-label">Скин фигур</div>
       <div class="grid-6">
         <button class="skin-btn active" data-skin="marble">Мрамор</button>
         <button class="skin-btn" data-skin="ice">Лёд</button>
@@ -132,40 +121,6 @@
         <button class="skin-btn" data-skin="ash">Лава</button>
         <button class="skin-btn" data-skin="voxel">Воксель</button>
         <button class="skin-btn" data-skin="random">Рандом</button>
-      </div>
-
-      <div class="sec-label">Способности и фишки локаций</div>
-      <div class="toggle-row">
-        <button id="togSkills" class="toggle-btn active">Способности фигур: ВКЛ</button>
-        <button id="togMapEvents" class="toggle-btn active">Фишки карт / рандом: ВКЛ</button>
-      </div>
-
-      <div class="sec-label">Ходы и кастомизация поля</div>
-      <div class="custom-box">
-        <label>Ходов за ход
-          <input id="cfgMovesPerTurn" type="number" min="1" max="10" value="1" />
-        </label>
-        <label>Размер клетки
-          <select id="cfgCellSize">
-            <option value="0.85">Компакт</option>
-            <option value="1" selected>Стандарт</option>
-            <option value="1.22">Крупно</option>
-          </select>
-        </label>
-        <label>Колонок (X)
-          <input id="cfgCols" type="number" min="4" max="12" value="8" />
-        </label>
-        <label>Рядов (Z)
-          <input id="cfgRows" type="number" min="5" max="14" value="10" />
-        </label>
-      </div>
-      <div class="counts-grid">
-        <label>Ферзей <input id="cntQueen" type="number" min="0" max="4" value="1" /></label>
-        <label>Ладей <input id="cntRook" type="number" min="0" max="4" value="2" /></label>
-        <label>Коней <input id="cntKnight" type="number" min="0" max="4" value="2" /></label>
-        <label>Слонов <input id="cntBishop" type="number" min="0" max="4" value="2" /></label>
-        <label>Пешек <input id="cntPawn" type="number" min="0" max="8" value="6" /></label>
-        <label>Король <input id="cntKing" type="number" min="1" max="1" value="1" disabled /></label>
       </div>
 
       <button id="btnPlay">Играть</button>
@@ -194,4 +149,3 @@
   <script type="module" src="./js/game.js"></script>
 </body>
 </html>
-
