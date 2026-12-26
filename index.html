@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Шахматы 3D — v21</title>
+  <title>Шахматы 3D — v23</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
@@ -34,6 +34,8 @@
     #menu { position: fixed; inset: 0; z-index: 25; display: flex; align-items: center; justify-content: center; padding: 14px; background: rgba(4, 5, 10, 0.88); backdrop-filter: blur(8px); }
     #menu.hidden { display: none; }
     .menu-card { width: min(480px, 100%); max-height: 92dvh; overflow-y: auto; background: rgba(11, 15, 26, 0.96); border: 1px solid rgba(255,255,255,0.16); border-radius: 22px; padding: 18px; }
+    .menu-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .menu-hint { margin: 6px 0 2px; font-size: 12px; color: #94a3b8; line-height: 1.35; }
     .sec-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #cbd5e1; margin: 12px 0 6px; font-weight: 800; }
     .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
     .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
@@ -85,28 +87,40 @@
 
   <div id="menu">
     <div class="menu-card">
-      <h1 style="margin:0;font-size:23px;">Шахматы 3D · v21</h1>
+      <div class="menu-head">
+        <h1 style="margin:0;font-size:22px;">Шахматы 3D · v23</h1>
+        <button id="btnResetMenu" type="button">Сбросить меню</button>
+      </div>
+      <p class="menu-hint">Новичкам: выбери режим, нажми «Играть». В «Натяге» тяни фигуру назад и отпускай, в «Обычных» — кликай фигуру и клетку.</p>
 
-      <div class="sec-label">Правила</div>
+      <div class="sec-label">1. Как играем</div>
       <div class="grid-2">
         <button class="rule-btn active" data-rule="smash">Физика-замес</button>
         <button class="rule-btn" data-rule="chess">Обычные + разрушения</button>
       </div>
 
-      <div class="sec-label">Управление</div>
-      <div class="grid-3">
+      <div class="sec-label">2. Управление и соперник</div>
+      <div class="grid-3" style="margin-bottom:6px;">
         <button class="mode-btn active" data-mode="pull">Натяг</button>
         <button class="mode-btn" data-mode="hands">Руки</button>
         <button class="mode-btn" data-mode="free">Свободный</button>
       </div>
-
-      <div class="sec-label">Соперник</div>
       <div class="grid-2">
         <button class="opp-btn active" data-opp="bot">Против бота</button>
-        <button class="opp-btn" data-opp="pvp">2P (без авто-крутки)</button>
+        <button class="opp-btn" data-opp="pvp">Вдвоём (без авто-крутки)</button>
       </div>
 
-      <div class="sec-label">Карта</div>
+      <div class="sec-label">3. Вид и интерфейс</div>
+      <div class="grid-2" style="margin-bottom:6px;">
+        <button id="btnToggleCinema" class="active" type="button">Кино-камера: ВКЛ</button>
+        <button id="btnToggleHp" type="button">Полоски HP: ВЫКЛ</button>
+      </div>
+      <div class="grid-2" style="margin-bottom:6px;">
+        <button id="btnMenuFlip" type="button">Перевернуть доску</button>
+        <button id="btnMenuFs" type="button">Трейлер / Фуллскрин</button>
+      </div>
+
+      <div class="sec-label">4. Карта</div>
       <div class="grid-2">
         <button class="map-btn active" data-map="classic">Классика<small>Мрамор и нуар</small></button>
         <button class="map-btn" data-map="xmas">Зима / Лёд<small>Скользко и снег</small></button>
@@ -116,7 +130,7 @@
         <button class="map-btn" data-map="random">Рандом карты<small>Каждый раунд разная</small></button>
       </div>
 
-      <div class="sec-label">Скин фигур</div>
+      <div class="sec-label">5. Скин фигур</div>
       <div class="grid-6">
         <button class="skin-btn active" data-skin="marble">Мрамор</button>
         <button class="skin-btn" data-skin="ice">Лёд</button>
@@ -126,7 +140,7 @@
         <button class="skin-btn" data-skin="random">Рандом</button>
       </div>
 
-      <div class="sec-label">Поле и фигуры</div>
+      <div class="sec-label">6. Своё поле и фигуры (по умолчанию — стандарт)</div>
       <div class="grid-3" style="margin-bottom:6px;">
         <label style="font-size:11px;color:#cbd5e1;">Колонки <input id="cfgCols" class="cfg-input" type="number" min="4" max="12" value="8" /></label>
         <label style="font-size:11px;color:#cbd5e1;">Ряды <input id="cfgRows" class="cfg-input" type="number" min="5" max="14" value="10" /></label>
@@ -137,7 +151,7 @@
         <label class="cnt-box">Ладьи <input id="cntRook" type="number" min="0" max="4" value="2" /></label>
         <label class="cnt-box">Кони <input id="cntKnight" type="number" min="0" max="4" value="2" /></label>
         <label class="cnt-box">Слоны <input id="cntBishop" type="number" min="0" max="4" value="2" /></label>
-        <label class="cnt-box">Пешки <input id="cntPawn" type="number" min="0" max="8" value="6" /></label>
+        <label class="cnt-box">Пешки <input id="cntPawn" type="number" min="0" max="8" value="8" /></label>
       </div>
 
       <button id="btnPlay">Играть</button>
@@ -163,6 +177,6 @@
       } catch (_) {}
     }
   </script>
-  <script type="module" src="./js/game.js?v=21"></script>
+  <script type="module" src="./js/game.js?v=23"></script>
 </body>
 </html>
