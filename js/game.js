@@ -41,7 +41,7 @@ let mapChoice = 'classic';
 let currentMapKey = 'classic';
 let skinChoice = 'marble';
 let currentSkinKey = 'marble';
-let controlMode = 'grab';
+let controlMode = 'hands';
 let oppMode = 'bot';
 let difficultyKey = 'normal';
 let showHpBars = false;
@@ -173,6 +173,12 @@ let selectedChessPiece = null;
 let lastStampTime = 0;
 let lastSkidTime = 0;
 let comboTimeoutId = null;
+
+function syncModeButtons() {
+  document.querySelectorAll('.mode-btn').forEach(x => {
+    x.classList.toggle('active', x.dataset.mode === controlMode);
+  });
+}
 
 function readGridSettings() {
   return {
@@ -670,7 +676,7 @@ window.addEventListener('pointerup', onUp);
 window.addEventListener('pointercancel', onUp);
 
 document.querySelectorAll('.rule-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.rule-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); ruleMode = b.dataset.rule; initRound(); });
-document.querySelectorAll('.mode-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.mode-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); controlMode = b.dataset.mode; updateUI(); });
+document.querySelectorAll('.mode-btn').forEach(b => b.onclick = () => { controlMode = b.dataset.mode; syncModeButtons(); updateUI(); });
 document.querySelectorAll('.opp-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.opp-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); oppMode = b.dataset.opp; updateUI(); });
 document.querySelectorAll('.map-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.map-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); mapChoice = b.dataset.map; resolveThemeForRound(); initRound(); });
 document.querySelectorAll('.skin-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.skin-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); skinChoice = b.dataset.skin; initRound(); });
@@ -700,7 +706,12 @@ if ($('btnReset')) $('btnReset').onclick = () => { if (overlay) overlay.style.di
 if ($('btnAgain')) $('btnAgain').onclick = () => { if (overlay) overlay.style.display = 'none'; initRound(); };
 if (tutSkipBtn) tutSkipBtn.onclick = () => tutHud?.classList.remove('active');
 if (tutNextBtn) tutNextBtn.onclick = () => tutHud?.classList.remove('active');
-window.addEventListener('start-tutorial', () => { controlMode = 'grab'; initRound(); tutHud?.classList.add('active'); });
+window.addEventListener('start-tutorial', () => {
+  controlMode = 'hands';
+  syncModeButtons();
+  initRound();
+  tutHud?.classList.add('active');
+});
 
 let lastTime = performance.now();
 function animate(now) {
@@ -934,5 +945,6 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
+syncModeButtons();
 initRound();
 requestAnimationFrame(animate);
