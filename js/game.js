@@ -200,15 +200,16 @@ function readTeamCounts(prefix) {
     pawns: readCnt(prefix + 'Pawn', 8)
   };
 }
+// Король всегда присутствует, чтобы раунд не завершался мгновенно при кастомном составе
 function buildArmyList(counts) {
   const list = [
+    'king',
     ...Array(counts.rooks).fill('rook'),
     ...Array(counts.knights).fill('knight'),
     ...Array(counts.bishops).fill('bishop'),
     ...Array(counts.queens).fill('queen'),
     ...Array(counts.pawns).fill('pawn')
   ];
-  if (list.length === 0) list.push('king');
   return list;
 }
 
@@ -467,14 +468,15 @@ document.getElementById('btnNetCopy').onclick = () => {
 if (btnToggleHp) btnToggleHp.onclick = () => { showHpBars = !showHpBars; syncToggles(); };
 if (btnToggleCinema) btnToggleCinema.onclick = () => { cinemaMode = !cinemaMode; if (!cinemaMode) { slowMoTimer = 0; cineZoom = 0; } syncToggles(); };
 document.getElementById('btnResetMenu').onclick = resetMenuToDefault;
-document.getElementById('btnMenuFlip').onclick = () => { manualYaw += Math.PI; };
+document.getElementById('btnMenuFlip').onclick = () => { manualYaw = (manualYaw + Math.PI) % (Math.PI * 2); };
 document.getElementById('btnMenuFs').onclick = async () => { menuEl.classList.add('hidden'); document.body.classList.remove('menu-open'); document.body.classList.add('cinema'); try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); } catch (_) {} };
 btnSound.onclick = () => { const nextMuted = !fx.isMuted(); fx.setMuted(nextMuted); btnSound.textContent = nextMuted ? '🔇' : '🔊'; btnSound.classList.toggle('active', !nextMuted); if (!nextMuted) fx.playSound('clack', 0.5, 1.8, currentSkinKey); };
-document.getElementById('btnFlipBoard').onclick = () => { manualYaw += Math.PI; };
+document.getElementById('btnFlipBoard').onclick = () => { manualYaw = (manualYaw + Math.PI) % (Math.PI * 2); };
 document.getElementById('btnPlay').onclick = () => { fx.ensureAudio(); endTutorial(); menuEl.classList.add('hidden'); document.body.classList.remove('menu-open'); initRound(); };
-document.getElementById('btnMenu').onclick = () => { endTutorial(); menuEl.classList.remove('hidden'); document.body.classList.add('menu-open'); };
-document.getElementById('btnOverlayMenu').onclick = () => { overlay.style.display = 'none'; menuEl.classList.remove('hidden'); document.body.classList.add('menu-open'); };
-document.getElementById('btnReset').onclick = initRound; document.getElementById('btnAgain').onclick = initRound;
+document.getElementById('btnMenu').onclick = () => { endTutorial(); overlay.style.display = 'none'; menuEl.classList.remove('hidden'); document.body.classList.add('menu-open'); };
+document.getElementById('btnOverlayMenu').onclick = () => { overlay.style.display = 'none'; gameOver = false; menuEl.classList.remove('hidden'); document.body.classList.add('menu-open'); };
+document.getElementById('btnReset').onclick = () => { overlay.style.display = 'none'; initRound(); };
+document.getElementById('btnAgain').onclick = () => { overlay.style.display = 'none'; initRound(); };
 document.getElementById('btnFs').onclick = async () => { document.body.classList.add('cinema'); try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); } catch (_) {} };
 document.getElementById('exitCinema').onclick = async () => { document.body.classList.remove('cinema'); try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (_) {} };
 
@@ -493,14 +495,9 @@ function animate(now) {
   boardSys.updateAmbient(dt);
 
   if (flatBoard || tutorialActive) {
-    boardDip = 0;
-    camShake = 0;
-    camPushX = 0;
-    camPushZ = 0;
-    parallaxX = 0;
-    parallaxZ = 0;
+    boardDip = 0; camShake = 0; camPushX = 0; camPushZ = 0; parallaxX = 0; parallaxZ = 0;
     boardGroup.position.y = 0;
-    boardGroup.rotation.set(0, manualYaw, 0);
+    boardGroup.rotation.set(0, 0, 0);
   } else {
     boardDip *= Math.pow(0.015, rawDt);
     parallaxX += (targetParallaxX - parallaxX) * Math.min(1, rawDt * 6);
@@ -613,15 +610,19 @@ function animate(now) {
 
   const aspect = window.innerWidth / window.innerHeight;
   if (tutorialActive && TUT_STEPS[tutorialIdx]?.cam) {
+    camera.up.set(0, 1, 0);
     const c = TUT_STEPS[tutorialIdx].cam, driftX = Math.sin(now * 0.00055) * 0.85;
     tutCamPos.lerp(new THREE.Vector3(c.pos[0] + driftX, c.pos[1], c.pos[2]), Math.min(1, rawDt * 2.8));
     tutCamLook.lerp(new THREE.Vector3(c.look[0], c.look[1], c.look[2]), Math.min(1, rawDt * 2.8));
     camera.position.copy(tutCamPos); camera.lookAt(tutCamLook);
   } else if (flatBoard) {
+    const flipped = Math.cos(manualYaw) < -0.5;
+    camera.up.set(0, 0, flipped ? 1 : -1);
     const distFlat = aspect < 0.72 ? 22.8 : 18.6;
-    camera.position.set(0, distFlat, 0.01);
+    camera.position.set(0, distFlat, 0);
     camera.lookAt(0, 0, 0);
   } else {
+    camera.up.set(0, 1, 0);
     let targetZoom = 0, targetLookX = 0, targetLookZ = 0.25;
     if (cinemaMode) {
       if (activePiece && activePiece.alive) { targetZoom = 3.8; targetLookX = activePiece.x * 0.52; targetLookZ = activePiece.z * 0.52; }
