@@ -101,7 +101,7 @@ function ensureExtraControls() {
   if (!diffBox && menuEl) {
     diffBox = document.createElement('div');
     diffBox.id = 'diffBox';
-    diffBox.style.cssText = 'display:flex;flex-direction:column;gap:6px;margin:8px 0;padding:8px;border-radius:10px;background:rgba(15,23,42,0.65);border:1px solid rgba(255,255,255,0.12);';
+    diffBox.style.cssText = 'position:static;width:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;margin:8px 0;padding:8px;border-radius:10px;background:rgba(15,23,42,0.65);border:1px solid rgba(255,255,255,0.12);';
     const label = document.createElement('div');
     label.textContent = 'Сложность бота';
     label.style.cssText = 'font-size:12px;opacity:0.85;font-weight:600;';
@@ -110,7 +110,7 @@ function ensureExtraControls() {
     const diffRow = document.createElement('div');
     diffRow.id = 'diffRow';
     diffRow.className = 'row diff-row';
-    diffRow.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;';
+    diffRow.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;width:100%;';
     for (const [key, cfg] of Object.entries(DIFFICULTIES)) {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -293,7 +293,7 @@ function stopTutorialVoice() { try { window.speechSynthesis?.cancel(); } catch (
 const TUT_STEPS = [
   { step: 'Обучение 1 / 4', title: 'Твои фигуры (белые)', text: 'Это твоя армия. Цель простая — выбить или разнести вражеского короля.', cam: { pos: [3.8, 6.2, 8.8], look: [0, 0.5, 3.6] }, btn: 'Дальше' },
   { step: 'Обучение 2 / 4', title: 'Соперник (чёрные)', text: 'Напротив стоит бот или второй игрок. Он тоже бьёт — не зевай.', cam: { pos: [-4.2, 6.8, -1.6], look: [0, 0.6, -3.5] }, btn: 'Дальше' },
-  { step: 'Обучение 3 / 4', title: 'Как бить (Натяг)', text: 'Зажми фигуру, оттяни назад и отпусти. Ладья и ферзь идут на таран!', cam: { pos: [0.5, 8.4, 9.2], look: [0, 0.35, 1.4] }, btn: 'Дальше' },
+  { step: 'Обучение 3 / 4', title: 'Хватай и швыряй', text: 'Зажми фигуру пальцем, подними и кинь в толпу врага или за край доски.', cam: { pos: [0.5, 8.4, 9.2], look: [0, 0.35, 1.4] }, btn: 'Дальше' },
   { step: 'Обучение 4 / 4', title: 'Погнали!', text: 'Сложность бота, сетевая комната, размеры доски и армии порознь — в кнопке Меню.', cam: null, btn: 'В бой!' }
 ];
 let tutorialActive = false, tutorialIdx = 0;
@@ -304,7 +304,12 @@ function updateTutorialUI() {
   tutStepEl.textContent = s.step; tutTitleEl.textContent = s.title; tutTextEl.textContent = s.text; tutNextBtn.textContent = s.btn;
   speakTutorialStep(s.text);
 }
-function startTutorial() { tutorialActive = true; tutorialIdx = 0; menuEl.classList.add('hidden'); document.body.classList.remove('menu-open'); initRound(); updateTutorialUI(); tutHud.classList.add('active'); }
+function startTutorial() {
+  tutorialActive = true; tutorialIdx = 0; menuEl.classList.add('hidden'); document.body.classList.remove('menu-open');
+  controlMode = 'free';
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === 'free'));
+  initRound(); updateTutorialUI(); tutHud.classList.add('active');
+}
 function endTutorial() { tutorialActive = false; tutHud.classList.remove('active'); stopTutorialVoice(); }
 tutNextBtn.onclick = () => { fx.ensureAudio(); if (tutorialIdx < TUT_STEPS.length - 1) { tutorialIdx++; updateTutorialUI(); } else endTutorial(); };
 tutSkipBtn.onclick = () => { fx.ensureAudio(); endTutorial(); };
@@ -395,12 +400,16 @@ function startEdgeFall(p, dirX, dirZ) {
   p.falling = true;
   p.isKnightJump = false;
   p.grabbed = false;
-  p.vy = -2.8;
+  p.vy = -3.4;
   p.vx = dirX * Math.max(2.6, Math.abs(p.vx) * 0.65);
   p.vz = dirZ * Math.max(2.6, Math.abs(p.vz) * 0.65);
   p.fallRotX = (dirZ >= 0 ? 1 : -1) * 4.8;
   p.fallRotZ = (dirX >= 0 ? -1 : 1) * 4.8;
   fx.playSound('clack', 0.45, p.mass, currentSkinKey);
+  if (!multiMoveEnabled && controlMode !== 'free') {
+    waitingTurn = true;
+    turnTimer = Math.max(turnTimer, 0.35);
+  }
 }
 
 function onDeviceOrientation(e) {
@@ -528,11 +537,11 @@ function resolveThemeForRound() { currentMapKey = mapChoice === 'random' ? pickR
 
 function initRound() {
   for (const p of pieces) boardGroup.remove(p.mesh);
-  pieces = []; selectedChessPiece = null; fx.clearShards();
+  pieces = []; activePiece = null; selectedChessPiece = null; fx.clearShards();
   const { cols, rows, scale } = readGridSettings();
   boardSys.setGridConfig(cols, rows, scale); resolveThemeForRound();
   const { boardW, halfW, halfD } = boardSys.getMetrics();
-  waitingTurn = false; gameOver = false; turn = 0; botTimer = 0; hitstop = 0; combo = 0; boardDip = 0; sideLift = 0; camShake = 0; slowMoTimer = 0; cineZoom = 0;
+  waitingTurn = false; turnTimer = 0; gameOver = false; turn = 0; botTimer = 0; hitstop = 0; combo = 0; boardDip = 0; sideLift = 0; camShake = 0; slowMoTimer = 0; cineZoom = 0;
   knightAimGroup.visible = false; selectRing.visible = false; powerBarWrap.style.opacity = '0'; overlay.style.display = 'none';
 
   const wList = buildArmyList(readTeamCounts('w'));
@@ -707,7 +716,8 @@ const onUp = () => {
   if (controlMode === 'pull') {
     let dx = pullStart.x - pullCur.x, dz = pullStart.y - pullCur.y;
     if (isSideInvertedForPull()) { dx = -dx; dz = -dz; }
-    const px = Math.hypot(dx, dz); if (px < 16) return;
+    const px = Math.hypot(dx, dz);
+    if (px < 16) { p.grabbed = false; return; }
     const ratio = Math.min(1, px / 160); combo = 0;
     if (p.type === 'knight') {
       const { endX, endZ } = computeKnightL(p, dx, dz, ratio);
@@ -863,7 +873,7 @@ function animate(now) {
   for (const p of pieces) {
     if (!p.alive) continue;
     if (p.falling) {
-      p.vy -= 34 * dt;
+      p.vy -= 38 * dt;
       p.x += p.vx * dt * 0.82;
       p.z += p.vz * dt * 0.82;
       p.y += p.vy * dt;
@@ -871,7 +881,7 @@ function animate(now) {
       p.tiltZ = Math.max(-1.45, Math.min(1.45, p.tiltZ + p.fallRotZ * dt));
       p.mesh.position.set(p.x, p.y, p.z);
       p.mesh.rotation.set(p.tiltX, p.rotY, p.tiltZ);
-      if (p.y < -14) { p.alive = false; p.mesh.visible = false; }
+      if (p.y < -9) { p.alive = false; p.mesh.visible = false; }
       continue;
     }
     const sp = Math.hypot(p.vx, p.vz); speedSum += sp;
@@ -897,9 +907,15 @@ function animate(now) {
   const anyFalling = pieces.some(p => p.falling);
   const diff = DIFFICULTIES[difficultyKey] || DIFFICULTIES.normal;
 
-  if (controlMode !== 'free' && !multiMoveEnabled && !tutorialActive && waitingTurn && !gameOver && !anyFalling && !activePiece) {
+  if (controlMode !== 'free' && !multiMoveEnabled && !tutorialActive && waitingTurn && !gameOver && !activePiece) {
     turnTimer += dt;
-    if (moving === 0 || turnTimer > 2.2) { waitingTurn = false; turn = 1 - turn; updateUI(); if (!onlineActive && oppMode === 'bot' && turn === 1) botTimer = diff.thinkDelay; }
+    if ((moving === 0 && !anyFalling) || turnTimer > 1.45) {
+      waitingTurn = false;
+      turnTimer = 0;
+      turn = 1 - turn;
+      updateUI();
+      if (!onlineActive && oppMode === 'bot' && turn === 1) botTimer = diff.thinkDelay;
+    }
   }
   if (controlMode !== 'free' && !tutorialActive && !onlineActive && oppMode === 'bot' && turn === 1 && !gameOver && !waitingTurn && !anyFalling) {
     botTimer -= dt;
