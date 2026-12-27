@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Шахматы 3D — v24</title>
+  <title>Шахматы 3D — v25</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
@@ -31,6 +31,15 @@
     #comboPop { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 92px); right: 14px; z-index: 10; pointer-events: none; font-size: 28px; font-weight: 900; color: #fb7185; text-shadow: 0 0 24px rgba(244,63,94,0.9); opacity: 0; transition: opacity 0.15s; }
     #powerBarWrap { position: fixed; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); left: 50%; transform: translateX(-50%); width: min(260px, 70vw); height: 9px; background: rgba(255,255,255,0.12); border-radius: 999px; overflow: hidden; z-index: 10; opacity: 0; pointer-events: none; border: 1px solid rgba(255,255,255,0.16); }
     #powerBar { width: 0%; height: 100%; background: linear-gradient(90deg, #38bdf8, #f59e0b, #ef4444); }
+
+    /* Кинематографичный туториал */
+    #tutorialHud { position: fixed; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); left: 50%; transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); z-index: 30; display: none; background: rgba(9, 13, 24, 0.92); border: 1px solid rgba(251, 191, 36, 0.45); border-radius: 18px; padding: 14px 16px; backdrop-filter: blur(12px); box-shadow: 0 18px 50px rgba(0,0,0,0.65); touch-action: manipulation; }
+    #tutorialHud.active { display: block; }
+    #tutStep { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #fbbf24; margin-bottom: 4px; }
+    #tutTitle { font-size: 16px; font-weight: 800; margin: 0 0 4px; }
+    #tutText { font-size: 12px; color: #cbd5e1; line-height: 1.4; margin: 0 0 12px; }
+    .tut-actions { display: flex; justify-content: space-between; gap: 8px; }
+    .tut-actions button { padding: 8px 14px; font-size: 12px; }
 
     #menu { position: fixed; inset: 0; z-index: 25; display: flex; align-items: center; justify-content: center; padding: 14px; background: rgba(4, 5, 10, 0.88); backdrop-filter: blur(8px); touch-action: manipulation; }
     #menu.hidden { display: none; }
@@ -87,10 +96,20 @@
   <div id="comboPop">x2</div>
   <div id="powerBarWrap"><div id="powerBar"></div></div>
 
-  <div id="menu">
+  <div id="tutorialHud">
+    <div id="tutStep">Обучение 1 / 4</div>
+    <div id="tutTitle">Добро пожаловать</div>
+    <div id="tutText">Сейчас покажу как тут всё ломать.</div>
+    <div class="tut-actions">
+      <button id="tutSkip" type="button">Пропустить</button>
+      <button id="tutNext" class="active" type="button">Дальше</button>
+    </div>
+  </div>
+
+  <div id="menu" class="hidden">
     <div class="menu-card">
       <div class="menu-head">
-        <h1 style="margin:0;font-size:22px;">Шахматы 3D · v24</h1>
+        <h1 style="margin:0;font-size:22px;">Шахматы 3D · v25</h1>
         <button id="btnResetMenu" type="button">Сбросить меню</button>
       </div>
       <p class="menu-hint">Новичкам: выбери режим, нажми «Играть». В «Натяге» тяни фигуру назад и отпускай, в «Обычных» — кликай фигуру и клетку.</p>
@@ -168,7 +187,11 @@
   <script>
     const gate = document.getElementById('gate');
     const gateMsg = document.getElementById('gateMsg');
-    document.getElementById('gateYes').onclick = () => gate.classList.add('hidden');
+    document.getElementById('gateYes').onclick = () => {
+      gate.classList.add('hidden');
+      document.body.classList.remove('menu-open');
+      window.dispatchEvent(new CustomEvent('start-tutorial'));
+    };
     document.getElementById('gateNo').onclick = () => {
       gateMsg.textContent = 'Пиздуй тогда отсюда';
     };
@@ -179,6 +202,6 @@
       } catch (_) {}
     }
   </script>
-  <script type="module" src="./js/game.js?v=24"></script>
+  <script type="module" src="./js/game.js?v=25"></script>
 </body>
 </html>
