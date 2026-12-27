@@ -34,20 +34,30 @@ const netStatusEl = document.getElementById('netStatus');
 
 let ruleMode = 'smash', mapChoice = 'classic', currentMapKey = 'classic', skinChoice = 'marble', currentSkinKey = 'marble';
 let controlMode = 'pull', oppMode = 'bot', showHpBars = false, cinemaMode = true;
+let multiMoveEnabled = false;
 let onlineActive = false, myNetTeam = null;
+
+// Голосовой чат (микрофон / WebRTC-сигналинг через net)
+let voiceChatOn = false, localStream = null, peerConn = null, remoteAudioEl = null, btnVoiceChat = null;
+
+// Переиспользуемые векторы для снижения аллокаций в кадре
+const _tmpVecA = new THREE.Vector3();
+const _tmpVecB = new THREE.Vector3();
+const _tmpMatInv = new THREE.Matrix4();
+const _tmpRayHit = new THREE.Vector3();
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 260);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.28;
 document.body.appendChild(renderer.domElement);
 
 const sky = createSkyDome(); scene.add(sky.mesh);
 const pmrem = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene();
-envScene.add(new THREE.Mesh(new THREE.SphereGeometry(20, 16, 12), new THREE.MeshBasicMaterial({ color: 0x334155, side: THREE.BackSide })));
+envScene.add(new THREE.Mesh(new THREE.SphereGeometry(20, 14, 10), new THREE.MeshBasicMaterial({ color: 0x334155, side: THREE.BackSide })));
 const envLight1 = new THREE.Mesh(new THREE.PlaneGeometry(14, 6), new THREE.MeshBasicMaterial({ color: 0xfff3d6, side: THREE.DoubleSide }));
 envLight1.position.set(0, 12, 4); envLight1.rotation.x = Math.PI / 2; envScene.add(envLight1);
 scene.environment = pmrem.fromScene(envScene, 0.04).texture;
@@ -63,7 +73,7 @@ const boardSys = createBoardSystem(scene, fxTemp.ringTex, fxTemp.smokeTex, fxTem
 const fx = createFxAudio(boardSys.boardGroup, impactLight);
 const boardGroup = boardSys.boardGroup;
 
-const selectRing = new THREE.Mesh(new THREE.RingGeometry(0.58, 0.76, 28), new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false }));
+const selectRing = new THREE.Mesh(new THREE.RingGeometry(0.58, 0.76, 24), new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false }));
 selectRing.rotation.x = -Math.PI / 2; selectRing.position.y = 0.08; selectRing.visible = false; boardGroup.add(selectRing);
 
 const knightAimGroup = new THREE.Group(); knightAimGroup.visible = false;
@@ -72,10 +82,146 @@ kDot.rotation.x = -Math.PI / 2; kDot.position.y = 0.09; knightAimGroup.add(kDot)
 const trajDots = Array.from({ length: 12 }, () => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfbbf24 })); m.visible = false; boardGroup.add(m); return m; });
 
 let turn = 0, score = [0, 0], combo = 0, pieces = [], waitingTurn = false, turnTimer = 0, gameOver = false, botTimer = 0, hitstop = 0;
-let manualYaw = 0, camPushX = 0, camPushZ = 0, camShake = 0, boardDip = 0;
+let manualYaw = 0, sideLift = 0, camPushX = 0, camPushZ = 0, camShake = 0, boardDip = 0;
 let slowMoTimer = 0, slowMoScale = 1, cineFocusX = 0, cineFocusZ = 0, cineZoom = 0, cineLookX = 0, cineLookZ = 0;
 let cineCamPos = new THREE.Vector3(0, 12, 10), cineCamLook = new THREE.Vector3(0, 0.25, 0), shakeVec = new THREE.Vector3();
 let gyroAsked = false, parallaxX = 0, parallaxZ = 0, targetParallaxX = 0, targetParallaxZ = 0, selectedChessPiece = null;
+
+function ensureExtraControls() {
+  const topBar = document.querySelector('.top-bar') || document.body;
+  let btnMulti = document.getElementById('btnToggleMulti');
+  if (!btnMulti) {
+    btnMulti = document.createElement('button');
+    btnMulti.id = 'btnToggleMulti';
+    btnMulti.className = 'btn';
+    btnMulti.type = 'button';
+    (btnToggleCinema?.parentElement || menuEl).appendChild(btnMulti);
+  }
+  btnMulti.textContent = multiMoveEnabled ? 'Несколько ходов: ВКЛ' : 'Несколько ходов: ВЫКЛ';
+  btnMulti.classList.toggle('active', multiMoveEnabled);
+  btnMulti.onclick = () => {
+    multiMoveEnabled = !multiMoveEnabled;
+    btnMulti.textContent = multiMoveEnabled ? 'Несколько ходов: ВКЛ' : 'Несколько ходов: ВЫКЛ';
+    btnMulti.classList.toggle('active', multiMoveEnabled);
+    syncRoomState(true);
+  };
+
+  if (!btnVoiceChat) {
+    btnVoiceChat = document.createElement('button');
+    btnVoiceChat.id = 'btnVoiceChat';
+    btnVoiceChat.className = 'btn';
+    btnVoiceChat.type = 'button';
+    btnVoiceChat.textContent = '🎤 Голос';
+    topBar.appendChild(btnVoiceChat);
+    btnVoiceChat.onclick = toggleVoiceChat;
+  }
+}
+
+function getRoomSnapshot() {
+  return {
+    ruleMode, mapChoice, skinChoice, controlMode, oppMode,
+    showHpBars, cinemaMode, multiMoveEnabled,
+    cols: document.getElementById('cfgCols')?.value || '8',
+    rows: document.getElementById('cfgRows')?.value || '10',
+    scale: document.getElementById('cfgScale')?.value || '1',
+    w: readTeamCounts('w'),
+    b: readTeamCounts('b')
+  };
+}
+
+function applyRoomSnapshot(snap) {
+  if (!snap) return;
+  ruleMode = snap.ruleMode || ruleMode;
+  mapChoice = snap.mapChoice || mapChoice;
+  skinChoice = snap.skinChoice || skinChoice;
+  controlMode = snap.controlMode || controlMode;
+  oppMode = snap.oppMode || oppMode;
+  showHpBars = Boolean(snap.showHpBars);
+  cinemaMode = snap.cinemaMode !== undefined ? Boolean(snap.cinemaMode) : cinemaMode;
+  multiMoveEnabled = Boolean(snap.multiMoveEnabled);
+
+  if (snap.cols) document.getElementById('cfgCols').value = snap.cols;
+  if (snap.rows) document.getElementById('cfgRows').value = snap.rows;
+  if (snap.scale) document.getElementById('cfgScale').value = snap.scale;
+  if (snap.w) {
+    document.getElementById('wQueen').value = snap.w.queens;
+    document.getElementById('wRook').value = snap.w.rooks;
+    document.getElementById('wKnight').value = snap.w.knights;
+    document.getElementById('wBishop').value = snap.w.bishops;
+    document.getElementById('wPawn').value = snap.w.pawns;
+  }
+  if (snap.b) {
+    document.getElementById('bQueen').value = snap.b.queens;
+    document.getElementById('bRook').value = snap.b.rooks;
+    document.getElementById('bKnight').value = snap.b.knights;
+    document.getElementById('bBishop').value = snap.b.bishops;
+    document.getElementById('bPawn').value = snap.b.pawns;
+  }
+
+  const setActive = (sel, attr, val) => document.querySelectorAll(sel).forEach(b => b.classList.toggle('active', b.dataset[attr] === val));
+  setActive('.rule-btn', 'rule', ruleMode);
+  setActive('.mode-btn', 'mode', controlMode);
+  setActive('.opp-btn', 'opp', oppMode);
+  setActive('.map-btn', 'map', mapChoice);
+  setActive('.skin-btn', 'skin', skinChoice);
+  ensureExtraControls();
+  syncToggles();
+  initRound();
+}
+
+function syncRoomState(force = false) {
+  if (!onlineActive && !force) return;
+  try { net.sendMove({ kind: 'room_state', state: getRoomSnapshot() }); } catch (_) {}
+}
+
+async function createPeerConnection() {
+  if (peerConn) return peerConn;
+  const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+  pc.onicecandidate = (ev) => {
+    if (ev.candidate && onlineActive) net.sendMove({ kind: 'rtc_ice', candidate: ev.candidate });
+  };
+  pc.ontrack = (ev) => {
+    if (!remoteAudioEl) {
+      remoteAudioEl = document.createElement('audio');
+      remoteAudioEl.autoplay = true;
+      remoteAudioEl.playsInline = true;
+      document.body.appendChild(remoteAudioEl);
+    }
+    remoteAudioEl.srcObject = ev.streams[0];
+  };
+  if (localStream) {
+    for (const track of localStream.getTracks()) pc.addTrack(track, localStream);
+  }
+  peerConn = pc;
+  return pc;
+}
+
+async function toggleVoiceChat() {
+  try {
+    if (!voiceChatOn) {
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      voiceChatOn = true;
+      btnVoiceChat.classList.add('active');
+      btnVoiceChat.textContent = '🎤 В эфире';
+      if (onlineActive) {
+        const pc = await createPeerConnection();
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        net.sendMove({ kind: 'rtc_offer', sdp: offer });
+      }
+    } else {
+      voiceChatOn = false;
+      btnVoiceChat.classList.remove('active');
+      btnVoiceChat.textContent = '🎤 Голос';
+      localStream?.getTracks().forEach(t => t.stop());
+      localStream = null;
+      peerConn?.close();
+      peerConn = null;
+    }
+  } catch (_) {
+    netStatusEl.textContent = 'Нет доступа к микрофону';
+  }
+}
 
 let voiceEnabled = true;
 function pickFemaleRuVoice() {
@@ -125,12 +271,16 @@ const net = createNetClient((msg) => {
     onlineActive = true;
     myNetTeam = msg.role === 'black' ? 1 : 0;
     oppMode = 'pvp';
-    manualYaw = myNetTeam === 1 ? Math.PI : 0;
     document.querySelectorAll('.opp-btn').forEach(x => x.classList.toggle('active', x.dataset.opp === 'pvp'));
     netStatusEl.textContent = `Комната ${msg.roomId} · ты ${myNetTeam === 0 ? 'Белые' : 'Чёрные'} (${msg.players}/2)`;
+    syncRoomState(true);
     updateUI();
   }
-  if (msg.type === 'peer_joined' || msg.type === 'peer_left') {
+  if (msg.type === 'peer_joined') {
+    netStatusEl.textContent = `Комната ${net.getRoomId()} · игроков: ${msg.players}/2`;
+    syncRoomState(true);
+  }
+  if (msg.type === 'peer_left') {
     netStatusEl.textContent = `Комната ${net.getRoomId()} · игроков: ${msg.players}/2`;
   }
   if (msg.type === 'remote_move' && msg.payload) {
@@ -138,7 +288,27 @@ const net = createNetClient((msg) => {
   }
 });
 
-function applyRemoteMove(payload) {
+async function applyRemoteMove(payload) {
+  if (payload.kind === 'room_state' && payload.state) {
+    applyRoomSnapshot(payload.state);
+    return;
+  }
+  if (payload.kind === 'rtc_offer' && payload.sdp) {
+    const pc = await createPeerConnection();
+    await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    net.sendMove({ kind: 'rtc_answer', sdp: answer });
+    return;
+  }
+  if (payload.kind === 'rtc_answer' && payload.sdp && peerConn) {
+    await peerConn.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+    return;
+  }
+  if (payload.kind === 'rtc_ice' && payload.candidate && peerConn) {
+    try { await peerConn.addIceCandidate(new RTCIceCandidate(payload.candidate)); } catch (_) {}
+    return;
+  }
   if (payload.kind === 'chess') {
     const p = pieces.find(x => x.alive && !x.falling && x.gx === payload.fromGx && x.gz === payload.fromGz);
     if (p) executeChessMove(p, payload.toGx, payload.toGz, true);
@@ -152,19 +322,19 @@ function applyRemoteMove(payload) {
     } else {
       p.vx = payload.vx; p.vz = payload.vz; p.vRotY = payload.vRotY || 0;
     }
-    waitingTurn = true; turnTimer = 0;
+    if (!multiMoveEnabled) { waitingTurn = true; turnTimer = 0; }
   }
 }
 
-function isTopFlatBoard() { return oppMode === 'pvp'; }
+function isDuoMode() { return oppMode === 'pvp'; }
 
 function triggerCinemaImpact(x, z, heavy = false) {
-  if (!cinemaMode || tutorialActive || isTopFlatBoard()) return;
+  if (!cinemaMode || tutorialActive) return;
   cineFocusX = cineFocusX * 0.45 + x * 0.35;
   cineFocusZ = cineFocusZ * 0.45 + z * 0.35;
-  cineZoom = Math.max(cineZoom, heavy ? 3.6 : 2.1);
-  slowMoTimer = Math.max(slowMoTimer, heavy ? 0.58 : 0.28);
-  slowMoScale = heavy ? 0.36 : 0.55;
+  cineZoom = Math.max(cineZoom, heavy ? 3.4 : 2.0);
+  slowMoTimer = Math.max(slowMoTimer, heavy ? 0.52 : 0.24);
+  slowMoScale = heavy ? 0.38 : 0.58;
 }
 
 function onDeviceOrientation(e) {
@@ -247,6 +417,8 @@ function syncToggles() {
   for (const p of pieces) if (p.alive) p.hpPivot.visible = showHpBars && p.hp < p.maxHp;
   if (btnToggleHp) { btnToggleHp.textContent = showHpBars ? 'Полоски HP: ВКЛ' : 'Полоски HP: ВЫКЛ'; btnToggleHp.classList.toggle('active', showHpBars); }
   if (btnToggleCinema) { btnToggleCinema.textContent = cinemaMode ? 'Кино-камера: ВКЛ' : 'Кино-камера: ВЫКЛ'; btnToggleCinema.classList.toggle('active', cinemaMode); }
+  const btnMulti = document.getElementById('btnToggleMulti');
+  if (btnMulti) { btnMulti.textContent = multiMoveEnabled ? 'Несколько ходов: ВКЛ' : 'Несколько ходов: ВЫКЛ'; btnMulti.classList.toggle('active', multiMoveEnabled); }
 }
 
 function applyDamageVisuals(p, nx, nz, heavy) {
@@ -267,22 +439,22 @@ function shatterPiece(p, nx, nz) {
   comboPop.textContent = `x${combo}`; comboPop.style.opacity = combo > 1 ? '1' : '0';
   setTimeout(() => { comboPop.style.opacity = '0'; }, 900);
   hitstop = Math.max(hitstop, p.type === 'king' ? 0.08 : 0.045);
-  const flatBoard = isTopFlatBoard();
-  boardDip = flatBoard ? 0 : Math.max(boardDip, p.type === 'king' ? 0.24 : 0.12);
+  boardDip = Math.max(boardDip, p.type === 'king' ? 0.24 : 0.12);
   triggerCinemaImpact(p.x, p.z, true);
   fx.playSound('break', 1.0, p.mass, currentSkinKey);
   boardSys.stampCrackAndHole(p.x, p.z, p.type === 'king' ? 0.95 : 0.72, true, currentSkinKey);
   fx.spawnSoftFX(p.x, p.z, p.type === 'king' ? 2.2 : 1.55, currentMapKey, currentSkinKey);
   for (const part of p.parts) fx.spawnShard(p.x, part.position.y, p.z, p.team, nx, nz, 1, 1.35, currentSkinKey, part.geometry);
   fx.spawnShard(p.x, 0.4, p.z, p.team, nx, nz, p.type === 'king' ? 18 : 12, 1.3, currentSkinKey);
-  if (!flatBoard) { camPushX += nx * 0.4; camPushZ += nz * 0.4; camShake = Math.max(camShake, 0.55); }
+  camPushX += nx * 0.4; camPushZ += nz * 0.4; camShake = Math.max(camShake, 0.55);
 }
 
 function updateUI() {
   scoreEl.textContent = `${score[0]}:${score[1]}`;
   if (!gameOver) {
     const side = turn === 0 ? 'Белые' : (oppMode === 'bot' ? 'Бот' : 'Чёрные');
-    statusEl.textContent = controlMode === 'free' ? 'Свободный' : (ruleMode === 'chess' ? `${side} · шахматы` : side);
+    const multiTag = multiMoveEnabled ? ' · серия' : '';
+    statusEl.textContent = controlMode === 'free' ? 'Свободный' : (ruleMode === 'chess' ? `${side} · шахматы${multiTag}` : `${side}${multiTag}`);
   }
 }
 function resolveThemeForRound() { currentMapKey = mapChoice === 'random' ? pickRandomMapKey() : mapChoice; currentSkinKey = skinChoice === 'random' ? pickRandomSkinKey() : skinChoice; boardSys.applyTheme(currentMapKey, sky.uniforms, rimLight, warmLight); }
@@ -293,7 +465,7 @@ function initRound() {
   const { cols, rows, scale } = readGridSettings();
   boardSys.setGridConfig(cols, rows, scale); resolveThemeForRound();
   const { boardW, halfW, halfD } = boardSys.getMetrics();
-  waitingTurn = false; gameOver = false; turn = 0; botTimer = 0; hitstop = 0; combo = 0; boardDip = 0; camShake = 0; slowMoTimer = 0; cineZoom = 0;
+  waitingTurn = false; gameOver = false; turn = 0; botTimer = 0; hitstop = 0; combo = 0; boardDip = 0; sideLift = 0; camShake = 0; slowMoTimer = 0; cineZoom = 0;
   knightAimGroup.visible = false; selectRing.visible = false; powerBarWrap.style.opacity = '0'; overlay.style.display = 'none';
 
   const wList = buildArmyList(readTeamCounts('w'));
@@ -321,13 +493,13 @@ function initRound() {
 }
 
 function resetMenuToDefault() {
-  ruleMode = 'smash'; controlMode = 'pull'; oppMode = 'bot'; mapChoice = 'classic'; skinChoice = 'marble'; showHpBars = false; cinemaMode = true; manualYaw = 0;
+  ruleMode = 'smash'; controlMode = 'pull'; oppMode = 'bot'; mapChoice = 'classic'; skinChoice = 'marble'; showHpBars = false; cinemaMode = true; multiMoveEnabled = false; manualYaw = 0;
   document.getElementById('cfgCols').value = '8'; document.getElementById('cfgRows').value = '10'; document.getElementById('cfgScale').value = '1';
   for (const pre of ['w', 'b']) { document.getElementById(pre + 'Queen').value = '1'; document.getElementById(pre + 'Rook').value = '2'; document.getElementById(pre + 'Knight').value = '2'; document.getElementById(pre + 'Bishop').value = '2'; document.getElementById(pre + 'Pawn').value = '8'; }
   const setActive = (sel, attr, val) => document.querySelectorAll(sel).forEach(b => b.classList.toggle('active', b.dataset[attr] === val));
   setActive('.rule-btn', 'rule', ruleMode); setActive('.mode-btn', 'mode', controlMode); setActive('.opp-btn', 'opp', oppMode); setActive('.map-btn', 'map', mapChoice); setActive('.skin-btn', 'skin', skinChoice);
   document.querySelectorAll('.size-btn').forEach(b => b.classList.toggle('active', b.dataset.cols === '8' && b.dataset.rows === '10'));
-  syncToggles(); initRound();
+  syncToggles(); initRound(); syncRoomState(true);
 }
 
 function isChessMoveLegal(p, gx, gz) {
@@ -367,14 +539,14 @@ function executeChessMove(p, gx, gz, fromRemote = false) {
   p.vRotY += (Math.random() - 0.5) * (p.type === 'rook' ? 15 : 9); p.vTiltX += nz * (p.type === 'rook' ? 4.6 : 2.5); p.vTiltZ -= nx * (p.type === 'rook' ? 4.6 : 2.5);
   if (target && target.team !== p.team) {
     hitstop = Math.max(hitstop, p.type === 'rook' ? 0.07 : 0.04);
-    if (!isTopFlatBoard()) boardDip = Math.max(boardDip, p.type === 'rook' ? 0.22 : 0.12);
+    boardDip = Math.max(boardDip, p.type === 'rook' ? 0.22 : 0.12);
     triggerCinemaImpact(pos.x, pos.z, p.type === 'rook' || target.type === 'king');
     fx.spawnSoftFX(pos.x, pos.z, p.type === 'rook' ? 2.2 : 1.6, currentMapKey, currentSkinKey);
     boardSys.stampCrackAndHole(pos.x, pos.z, p.type === 'rook' ? 0.95 : 0.72, true, currentSkinKey);
     shatterPiece(target, nx, nz);
   } else fx.playSound('clack', 0.58, p.mass, currentSkinKey);
   promotePawnIfNeeded(p);
-  waitingTurn = true; turnTimer = 0;
+  if (!multiMoveEnabled) { waitingTurn = true; turnTimer = 0; }
   if (!fromRemote && onlineActive) net.sendMove({ kind: 'chess', fromGx, fromGz, toGx: gx, toGz: gz });
 }
 
@@ -384,8 +556,10 @@ let activePiece = null, pullStart = { x: 0, y: 0 }, pullCur = { x: 0, y: 0 }, la
 function rayToBoard(clientX, clientY) {
   const rect = renderer.domElement.getBoundingClientRect();
   pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1; pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-  raycaster.setFromCamera(pointer, camera); const hit = new THREE.Vector3();
-  return raycaster.ray.intersectPlane(plane, hit) ? hit.applyMatrix4(new THREE.Matrix4().copy(boardGroup.matrixWorld).invert()) : null;
+  raycaster.setFromCamera(pointer, camera);
+  if (!raycaster.ray.intersectPlane(plane, _tmpRayHit)) return null;
+  _tmpMatInv.copy(boardGroup.matrixWorld).invert();
+  return _tmpRayHit.applyMatrix4(_tmpMatInv);
 }
 function computeKnightL(p, dx, dz, ratio) {
   const len = 1.7 + ratio * 3.0, ang = Math.atan2(dx, dz), dirX = Math.sin(ang), dirZ = Math.cos(ang), perpX = -dirZ, perpZ = dirX, side = dx >= 0 ? 1 : -1;
@@ -393,14 +567,18 @@ function computeKnightL(p, dx, dz, ratio) {
 }
 function canControlTeam(team) {
   if (controlMode === 'free') return true;
-  if (onlineActive) return myNetTeam === team && turn === team;
+  if (onlineActive) return myNetTeam === team && (multiMoveEnabled || turn === team);
   return team === turn;
+}
+function isSideInvertedForPull() {
+  if (onlineActive) return myNetTeam === 1;
+  return isDuoMode() && turn === 1;
 }
 
 renderer.domElement.addEventListener('pointerdown', (e) => {
   initGyroAlways(); fx.ensureAudio();
   if (!menuEl.classList.contains('hidden') || tutorialActive || gameOver) return;
-  if (controlMode !== 'free' && ((oppMode === 'bot' && turn === 1) || waitingTurn)) return;
+  if (controlMode !== 'free' && ((oppMode === 'bot' && turn === 1) || (!multiMoveEnabled && waitingTurn))) return;
   const hit = rayToBoard(e.clientX, e.clientY); if (!hit) return;
   const { boardW, boardD, halfW, halfD, cols, rows } = boardSys.getMetrics();
   if (ruleMode === 'chess') {
@@ -436,7 +614,7 @@ window.addEventListener('pointermove', (e) => {
   if (controlMode === 'pull') {
     pullCur = { x: e.clientX, y: e.clientY };
     let dx = pullStart.x - e.clientX, dz = pullStart.y - e.clientY;
-    if (Math.cos(manualYaw) < -0.5) { dx = -dx; dz = -dz; }
+    if (isSideInvertedForPull() || Math.cos(manualYaw) < -0.5) { dx = -dx; dz = -dz; }
     const ratio = Math.min(1, Math.hypot(dx, dz) / 160);
     powerBarWrap.style.opacity = ratio > 0.08 ? '1' : '0'; powerBar.style.width = `${Math.round(ratio * 100)}%`;
     for (const d of trajDots) d.visible = false; knightAimGroup.visible = false;
@@ -461,7 +639,7 @@ const onUp = () => {
   const { halfW, halfD } = boardSys.getMetrics();
   if (controlMode === 'pull') {
     let dx = pullStart.x - pullCur.x, dz = pullStart.y - pullCur.y;
-    if (Math.cos(manualYaw) < -0.5) { dx = -dx; dz = -dz; }
+    if (isSideInvertedForPull() || Math.cos(manualYaw) < -0.5) { dx = -dx; dz = -dz; }
     const px = Math.hypot(dx, dz); if (px < 16) return;
     const ratio = Math.min(1, px / 160); combo = 0;
     if (p.type === 'knight') {
@@ -474,26 +652,28 @@ const onUp = () => {
       p.vx = (dx / dist) * ratio * p.speed * mul; p.vz = (dz / dist) * ratio * p.speed * mul; p.vRotY += (Math.random() - 0.5) * ratio * 11;
       if (onlineActive) net.sendMove({ kind: 'pull', team: p.team, pieceType: p.type, x: p.x, z: p.z, isKnightJump: false, vx: p.vx, vz: p.vz, vRotY: p.vRotY });
     }
-    fx.playSound('clack', 0.55, p.mass, currentSkinKey); waitingTurn = true; turnTimer = 0; return;
+    fx.playSound('clack', 0.55, p.mass, currentSkinKey);
+    if (!multiMoveEnabled) { waitingTurn = true; turnTimer = 0; }
+    return;
   }
   p.grabbed = false; lastHit = null; const spd = Math.hypot(throwVx, throwVz), sc = spd > p.maxThrow ? p.maxThrow / spd : 1;
   p.vx = throwVx * sc * 0.82; p.vz = throwVz * sc * 0.82; p.vRotY += (Math.random() - 0.5) * 6;
-  if (controlMode !== 'free') { waitingTurn = true; turnTimer = 0; }
+  if (controlMode !== 'free' && !multiMoveEnabled) { waitingTurn = true; turnTimer = 0; }
 };
 window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp);
 
-document.querySelectorAll('.rule-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.rule-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); ruleMode = b.dataset.rule; initRound(); });
-document.querySelectorAll('.mode-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.mode-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); controlMode = b.dataset.mode; updateUI(); });
-document.querySelectorAll('.opp-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.opp-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); oppMode = b.dataset.opp; updateUI(); });
-document.querySelectorAll('.map-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.map-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); mapChoice = b.dataset.map; resolveThemeForRound(); initRound(); });
-document.querySelectorAll('.skin-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.skin-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); skinChoice = b.dataset.skin; initRound(); });
-document.querySelectorAll('.size-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.size-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); document.getElementById('cfgCols').value = b.dataset.cols; document.getElementById('cfgRows').value = b.dataset.rows; initRound(); });
+document.querySelectorAll('.rule-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.rule-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); ruleMode = b.dataset.rule; initRound(); syncRoomState(true); });
+document.querySelectorAll('.mode-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.mode-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); controlMode = b.dataset.mode; updateUI(); syncRoomState(true); });
+document.querySelectorAll('.opp-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.opp-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); oppMode = b.dataset.opp; updateUI(); syncRoomState(true); });
+document.querySelectorAll('.map-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.map-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); mapChoice = b.dataset.map; resolveThemeForRound(); initRound(); syncRoomState(true); });
+document.querySelectorAll('.skin-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.skin-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); skinChoice = b.dataset.skin; initRound(); syncRoomState(true); });
+document.querySelectorAll('.size-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.size-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); document.getElementById('cfgCols').value = b.dataset.cols; document.getElementById('cfgRows').value = b.dataset.rows; initRound(); syncRoomState(true); });
 for (const id of ['cfgCols', 'cfgRows', 'cfgScale', 'wQueen', 'wRook', 'wKnight', 'wBishop', 'wPawn', 'bQueen', 'bRook', 'bKnight', 'bBishop', 'bPawn']) {
   const el = document.getElementById(id);
-  if (el) el.addEventListener('change', initRound);
+  if (el) el.addEventListener('change', () => { initRound(); syncRoomState(true); });
 }
 
-document.getElementById('btnNetConnect').onclick = () => net.connect(netRoomInput.value, netWsInput.value);
+document.getElementById('btnNetConnect').onclick = () => { net.connect(netRoomInput.value, netWsInput.value); };
 document.getElementById('btnNetCopy').onclick = () => {
   const link = net.buildInviteLink();
   netRoomInput.value = net.getRoomId();
@@ -501,14 +681,14 @@ document.getElementById('btnNetCopy').onclick = () => {
   netStatusEl.textContent = `Ссылка скопирована: ${link}`;
 };
 
-if (btnToggleHp) btnToggleHp.onclick = () => { showHpBars = !showHpBars; syncToggles(); };
-if (btnToggleCinema) btnToggleCinema.onclick = () => { cinemaMode = !cinemaMode; if (!cinemaMode) { slowMoTimer = 0; cineZoom = 0; } syncToggles(); };
+if (btnToggleHp) btnToggleHp.onclick = () => { showHpBars = !showHpBars; syncToggles(); syncRoomState(true); };
+if (btnToggleCinema) btnToggleCinema.onclick = () => { cinemaMode = !cinemaMode; if (!cinemaMode) { slowMoTimer = 0; cineZoom = 0; } syncToggles(); syncRoomState(true); };
 document.getElementById('btnResetMenu').onclick = resetMenuToDefault;
 document.getElementById('btnMenuFlip').onclick = () => { manualYaw = (manualYaw + Math.PI) % (Math.PI * 2); };
 document.getElementById('btnMenuFs').onclick = async () => { menuEl.classList.add('hidden'); document.body.classList.remove('menu-open'); document.body.classList.add('cinema'); try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); } catch (_) {} };
 btnSound.onclick = () => { const nextMuted = !fx.isMuted(); fx.setMuted(nextMuted); btnSound.textContent = nextMuted ? '🔇' : '🔊'; btnSound.classList.toggle('active', !nextMuted); if (!nextMuted) fx.playSound('clack', 0.5, 1.8, currentSkinKey); };
 document.getElementById('btnFlipBoard').onclick = () => { manualYaw = (manualYaw + Math.PI) % (Math.PI * 2); };
-document.getElementById('btnPlay').onclick = () => { fx.ensureAudio(); endTutorial(); menuEl.classList.add('hidden'); document.body.classList.remove('menu-open'); initRound(); };
+document.getElementById('btnPlay').onclick = () => { fx.ensureAudio(); endTutorial(); menuEl.classList.add('hidden'); document.body.classList.remove('menu-open'); initRound(); syncRoomState(true); };
 document.getElementById('btnMenu').onclick = () => { endTutorial(); overlay.style.display = 'none'; gameOver = false; menuEl.classList.remove('hidden'); document.body.classList.add('menu-open'); };
 document.getElementById('btnOverlayMenu').onclick = () => { overlay.style.display = 'none'; gameOver = false; menuEl.classList.remove('hidden'); document.body.classList.add('menu-open'); };
 document.getElementById('btnReset').onclick = () => { overlay.style.display = 'none'; initRound(); };
@@ -522,25 +702,25 @@ function animate(now) {
   const rawDt = Math.min(0.033, (now - lastTime) / 1000); lastTime = now;
   if (hitstop > 0) { hitstop -= rawDt; camShake *= Math.pow(0.05, rawDt); renderer.render(scene, camera); return; }
   if (slowMoTimer > 0) slowMoTimer = Math.max(0, slowMoTimer - rawDt);
-  const flatBoard = isTopFlatBoard();
-  const timeMul = (cinemaMode && !flatBoard && slowMoTimer > 0 && !tutorialActive) ? slowMoScale : 1;
+
+  const duo = isDuoMode();
+  const targetSide = onlineActive ? (myNetTeam === 1 ? -1 : 1) : (duo && turn === 1 ? -1 : 1);
+  sideLift += (targetSide - sideLift) * (1 - Math.exp(-rawDt * 5.2));
+
+  const timeMul = (cinemaMode && slowMoTimer > 0 && !tutorialActive) ? slowMoScale : 1;
   const dt = rawDt * timeMul;
 
   sky.uniforms.uTime.value += rawDt;
   impactLight.intensity *= Math.pow(0.002, rawDt);
   boardSys.updateAmbient(dt);
 
-  if (flatBoard || tutorialActive) {
-    boardDip = 0; camShake = 0; camPushX = 0; camPushZ = 0; parallaxX = 0; parallaxZ = 0;
-    boardGroup.position.y = 0;
-    boardGroup.rotation.set(0, 0, 0);
-  } else {
-    boardDip *= Math.pow(0.015, rawDt);
-    parallaxX += (targetParallaxX - parallaxX) * Math.min(1, rawDt * 6);
-    parallaxZ += (targetParallaxZ - parallaxZ) * Math.min(1, rawDt * 6);
-    boardGroup.position.y = -boardDip;
-    boardGroup.rotation.set(parallaxZ, manualYaw, parallaxX);
-  }
+  boardDip *= Math.pow(0.015, rawDt);
+  parallaxX += (targetParallaxX - parallaxX) * Math.min(1, rawDt * 6);
+  parallaxZ += (targetParallaxZ - parallaxZ) * Math.min(1, rawDt * 6);
+  // Подъём стороны доски вместе с фигурами к активному игроку (без жёсткого переворота)
+  const liftY = duo ? (sideLift > 0 ? 0.52 * sideLift : -0.52 * sideLift) : 0;
+  boardGroup.position.y = -boardDip + liftY;
+  boardGroup.rotation.set(parallaxZ + (duo ? -sideLift * 0.08 : 0), manualYaw, parallaxX);
 
   if (activePiece && activePiece.grabbed && activePiece.alive) {
     const k = Math.min(1, dt * activePiece.grip);
@@ -550,7 +730,7 @@ function animate(now) {
     if (!p.alive || p.falling || !p.isKnightJump) continue;
     p.jumpPhase += dt * 1.55; const t = Math.min(1, p.jumpPhase);
     p.x = p.jumpStartX + (p.jumpEndX - p.jumpStartX) * t; p.z = p.jumpStartZ + (p.jumpEndZ - p.jumpStartZ) * t; p.y = Math.sin(t * Math.PI) * 3.4;
-    if (Math.random() < 0.75) fx.spawnTrail(p.x, p.y, p.z, 0.9, currentMapKey, currentSkinKey);
+    if (Math.random() < 0.65) fx.spawnTrail(p.x, p.y, p.z, 0.9, currentMapKey, currentSkinKey);
     if (t >= 1) { p.isKnightJump = false; p.y = 0; fx.spawnSoftFX(p.x, p.z, 1.65, currentMapKey, currentSkinKey); boardSys.stampCrackAndHole(p.x, p.z, 0.7, true, currentSkinKey); fx.playSound('break', 0.9, p.mass, currentSkinKey); triggerCinemaImpact(p.x, p.z, false); }
   }
 
@@ -588,7 +768,7 @@ function animate(now) {
               fx.spawnShard(cx, 0.3, cz, a.team, nx, nz, heavy ? 8 : 4, heavy ? 1.2 : 0.85, currentSkinKey);
               if (heavy) boardSys.stampCrackAndHole(cx, cz, 0.68, true, currentSkinKey);
               fx.playSound('clack', Math.min(1, Math.abs(vn) / 10), Math.max(a.mass, b.mass), currentSkinKey);
-              if (!flatBoard) camShake = Math.max(camShake, Math.min(0.45, Math.abs(vn) / 22));
+              camShake = Math.max(camShake, Math.min(0.45, Math.abs(vn) / 22));
               if (a.team !== b.team) {
                 a.hp -= Math.abs(vn) * 2.5 * (b.mass / a.mass) * b.dmgOut; b.hp -= Math.abs(vn) * 2.5 * (a.mass / b.mass) * a.dmgOut;
                 applyDamageVisuals(a, -nx, -nz, heavy); applyDamageVisuals(b, nx, nz, heavy);
@@ -605,13 +785,12 @@ function animate(now) {
     if (!p.alive) continue;
     if (p.falling) { p.vy -= 29 * dt; p.x += p.vx * dt * 0.65; p.z += p.vz * dt * 0.65; p.y += p.vy * dt; p.tiltX += p.fallRotX * dt; p.tiltZ += p.fallRotZ * dt; p.mesh.position.set(p.x, p.y, p.z); p.mesh.rotation.set(p.tiltX, p.rotY, p.tiltZ); if (p.y < -11) { p.alive = false; p.mesh.visible = false; } continue; }
     const sp = Math.hypot(p.vx, p.vz); speedSum += sp;
-    if (sp > 4.6 && Math.random() < 0.55) fx.spawnTrail(p.x, p.y, p.z, Math.min(1, sp / 12), currentMapKey, currentSkinKey);
+    if (sp > 4.6 && Math.random() < 0.45) fx.spawnTrail(p.x, p.y, p.z, Math.min(1, sp / 12), currentMapKey, currentSkinKey);
     if (sp > 3.0 && Math.hypot(p.x - p.lastSkidX, p.z - p.lastSkidZ) > 0.5) { boardSys.stampSkid(p.lastSkidX, p.lastSkidZ, p.x, p.z, currentSkinKey); p.lastSkidX = p.x; p.lastSkidZ = p.z; }
     if (sp < 0.18 && !p.grabbed) { p.vx = 0; p.vz = 0; } else if (!p.grabbed) moving++;
     if (!p.grabbed && !p.isKnightJump && p.y > 0) p.y = Math.max(0, p.y - 12 * dt);
     p.vTiltX += (-p.tiltX * 36 - p.vTiltX * 8) * dt; p.vTiltZ += (-p.tiltZ * 36 - p.vTiltZ * 8) * dt;
-    const maxTilt = flatBoard ? 0.08 : 0.36;
-    p.tiltX = Math.max(-maxTilt, Math.min(maxTilt, p.tiltX + p.vTiltX * dt)); p.tiltZ = Math.max(-maxTilt, Math.min(maxTilt, p.tiltZ + p.vTiltZ * dt));
+    p.tiltX = Math.max(-0.36, Math.min(0.36, p.tiltX + p.vTiltX * dt)); p.tiltZ = Math.max(-0.36, Math.min(0.36, p.tiltZ + p.vTiltZ * dt));
     p.rotY += p.vRotY * dt; p.vRotY *= Math.pow(0.08, dt); p.mesh.position.set(p.x, p.y, p.z); p.mesh.rotation.set(p.tiltX, p.rotY, p.tiltZ);
     if (p.hpPivot.visible) p.hpPivot.lookAt(camera.position);
   }
@@ -622,7 +801,7 @@ function animate(now) {
     if (!k0 || !k1) { gameOver = true; if (!k1) { score[0]++; winText.textContent = 'Белые победили!'; } else { score[1]++; winText.textContent = oppMode === 'bot' ? 'Бот победил!' : 'Чёрные победили!'; } updateUI(); overlay.style.display = 'flex'; }
   }
   const anyFalling = pieces.some(p => p.falling);
-  if (controlMode !== 'free' && !tutorialActive && waitingTurn && !gameOver && !anyFalling && !activePiece) {
+  if (controlMode !== 'free' && !multiMoveEnabled && !tutorialActive && waitingTurn && !gameOver && !anyFalling && !activePiece) {
     turnTimer += dt;
     if (moving === 0 || turnTimer > 2.2) { waitingTurn = false; turn = 1 - turn; updateUI(); if (!onlineActive && oppMode === 'bot' && turn === 1) botTimer = 0.45; }
   }
@@ -639,7 +818,8 @@ function animate(now) {
           else { waitingTurn = false; turn = 0; updateUI(); }
         } else {
           const t = users[Math.floor(Math.random() * users.length)], dx = t.x - s.x, dz = t.z - s.z, d = Math.hypot(dx, dz) || 1, sp = Math.min(s.maxThrow * 0.85, 9.2 + Math.random() * 5.6);
-          s.vx = (dx / d) * sp; s.vz = (dz / d) * sp; s.vRotY += (Math.random() - 0.5) * 6; waitingTurn = true; turnTimer = 0;
+          s.vx = (dx / d) * sp; s.vz = (dz / d) * sp; s.vRotY += (Math.random() - 0.5) * 6;
+          if (!multiMoveEnabled) { waitingTurn = true; turnTimer = 0; }
         }
       }
     }
@@ -649,15 +829,11 @@ function animate(now) {
   if (tutorialActive && TUT_STEPS[tutorialIdx]?.cam) {
     camera.up.set(0, 1, 0);
     const c = TUT_STEPS[tutorialIdx].cam, driftX = Math.sin(now * 0.00055) * 0.85;
-    tutCamPos.lerp(new THREE.Vector3(c.pos[0] + driftX, c.pos[1], c.pos[2]), Math.min(1, rawDt * 2.8));
-    tutCamLook.lerp(new THREE.Vector3(c.look[0], c.look[1], c.look[2]), Math.min(1, rawDt * 2.8));
+    _tmpVecA.set(c.pos[0] + driftX, c.pos[1], c.pos[2]);
+    _tmpVecB.set(c.look[0], c.look[1], c.look[2]);
+    tutCamPos.lerp(_tmpVecA, Math.min(1, rawDt * 2.8));
+    tutCamLook.lerp(_tmpVecB, Math.min(1, rawDt * 2.8));
     camera.position.copy(tutCamPos); camera.lookAt(tutCamLook);
-  } else if (flatBoard) {
-    const flipped = Math.cos(manualYaw) < -0.5;
-    camera.up.set(0, 0, flipped ? 1 : -1);
-    const distFlat = aspect < 0.72 ? 22.8 : 18.6;
-    camera.position.set(0, distFlat, 0);
-    camera.lookAt(0, 0, 0);
   } else {
     camera.up.set(0, 1, 0);
     let targetZoom = 0, targetLookX = 0, targetLookZ = 0.25;
@@ -684,26 +860,23 @@ function animate(now) {
     camPushX *= Math.pow(0.04, rawDt);
     camPushZ *= Math.pow(0.04, rawDt);
     const shakeAmp = camShake * (slowMoTimer > 0 ? 0.22 : 0.55);
-    shakeVec.lerp(
-      new THREE.Vector3(
-        (Math.random() - 0.5) * shakeAmp,
-        (Math.random() - 0.5) * shakeAmp * 0.6,
-        (Math.random() - 0.5) * shakeAmp * 0.7
-      ),
-      1 - Math.exp(-rawDt * 18)
-    );
+    _tmpVecA.set((Math.random() - 0.5) * shakeAmp, (Math.random() - 0.5) * shakeAmp * 0.6, (Math.random() - 0.5) * shakeAmp * 0.7);
+    shakeVec.lerp(_tmpVecA, 1 - Math.exp(-rawDt * 18));
 
     const distCam = (aspect < 0.72 ? 19.4 : 15.6) - cineZoom;
     const lowAngle = cinemaMode && slowMoTimer > 0 ? 0.48 : 0.58;
-    const desiredPos = new THREE.Vector3(
-      camPushX * 0.5 + cineLookX * 0.42 + shakeVec.x,
-      distCam * (cinemaMode && slowMoTimer > 0 ? 0.80 : 0.89) + shakeVec.y,
-      distCam * lowAngle + camPushZ * 0.5 + cineLookZ * 0.35 + shakeVec.z
-    );
-    const desiredLook = new THREE.Vector3(cineLookX, 0.25, cineLookZ);
+    const sideDir = duo ? sideLift : 1;
+    const sideLiftCam = duo ? (sideLift > 0 ? 1.8 * sideLift : -1.8 * sideLift) : 0;
 
-    cineCamPos.lerp(desiredPos, 1 - Math.exp(-rawDt * 6.5));
-    cineCamLook.lerp(desiredLook, 1 - Math.exp(-rawDt * 8.0));
+    _tmpVecA.set(
+      camPushX * 0.5 + cineLookX * 0.42 + shakeVec.x,
+      distCam * (cinemaMode && slowMoTimer > 0 ? 0.80 : 0.89) + shakeVec.y + sideLiftCam,
+      distCam * lowAngle * sideDir + camPushZ * 0.5 + cineLookZ * 0.35 + shakeVec.z
+    );
+    _tmpVecB.set(cineLookX, 0.25, cineLookZ);
+
+    cineCamPos.lerp(_tmpVecA, 1 - Math.exp(-rawDt * 6.5));
+    cineCamLook.lerp(_tmpVecB, 1 - Math.exp(-rawDt * 8.0));
 
     camera.position.copy(cineCamPos);
     camera.lookAt(cineCamLook);
@@ -713,6 +886,7 @@ function animate(now) {
   renderer.render(scene, camera);
 }
 
+ensureExtraControls();
 netWsInput.value = net.getWsUrl();
 const qRoom = new URLSearchParams(location.search).get('room');
 if (qRoom) netRoomInput.value = qRoom;
