@@ -22,6 +22,11 @@ const btnToggleHp = $('btnToggleHp');
 const btnToggleCinema = $('btnToggleCinema');
 
 const tutHud = $('tutorialHud');
+const tutStepEl = $('tutStep');
+const tutTitleEl = $('tutTitle');
+const tutTextEl = $('tutText');
+const tutVoiceBtn = $('tutVoice');
+const tutRepeatBtn = $('tutRepeat');
 const tutNextBtn = $('tutNext');
 const tutSkipBtn = $('tutSkip');
 
@@ -35,6 +40,25 @@ const DIFFICULTIES = {
   hard: { powerMul: 1.18, jitter: 0.35, thinkDelay: 0.22, aimKingChance: 0.85 },
   nightmare: { powerMul: 1.35, jitter: 0.12, thinkDelay: 0.14, aimKingChance: 0.98 }
 };
+
+const TUTORIAL_STEPS = [
+  {
+    title: 'Режим «Руки»',
+    text: 'Хватай фигуру прямо на доске, тащи за собой и резко швыряй в противника.'
+  },
+  {
+    title: 'Масса и таран',
+    text: 'Ладья и ферзь сносят мелочь на скорости, оставляя трещины и осколки.'
+  },
+  {
+    title: 'Край доски — обрыв',
+    text: 'Выбивай фигуры за борт: на излёте они заваливаются и летят в пропасть.'
+  },
+  {
+    title: 'Король решает исход',
+    text: 'Сломай короля соперника, чтобы забрать раунд. В меню можно сменить карту и правила.'
+  }
+];
 
 let ruleMode = 'smash';
 let mapChoice = 'classic';
@@ -50,6 +74,9 @@ let multiMoveEnabled = false;
 let onlineActive = false;
 let myNetTeam = null;
 
+let tutIndex = 0;
+let tutVoiceEnabled = true;
+
 const _tmpVecA = new THREE.Vector3();
 const _tmpVecB = new THREE.Vector3();
 const _tmpMatInv = new THREE.Matrix4();
@@ -58,7 +85,7 @@ const _tmpRayHit = new THREE.Vector3();
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b1020);
 
-const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 260);
+const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 260);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
@@ -88,22 +115,22 @@ scene.environment = pmrem.fromScene(envScene, 0.04).texture;
 pmrem.dispose();
 
 scene.add(new THREE.HemisphereLight(0xf8fafc, 0x261b38, 1.15));
-const keyLight = new THREE.DirectionalLight(0xfff1dc, 2.2);
+const keyLight = new THREE.DirectionalLight(0xfff1dc, 2.25);
 keyLight.position.set(7, 17, 9);
 keyLight.castShadow = true;
 keyLight.shadow.mapSize.set(1024, 1024);
 scene.add(keyLight);
 
-const rimLight = new THREE.PointLight(0xf97316, 2.9, 46);
+const rimLight = new THREE.PointLight(0xf97316, 3.1, 48);
 rimLight.position.set(-8, 6, -7);
 scene.add(rimLight);
 
-const warmLight = new THREE.PointLight(0xfbbf24, 2.5, 46);
+const warmLight = new THREE.PointLight(0xfbbf24, 2.7, 48);
 warmLight.position.set(8, 6, 7);
 scene.add(warmLight);
 
-const impactLight = new THREE.PointLight(0xf59e0b, 0, 12);
-impactLight.position.set(0, 2, 0);
+const impactLight = new THREE.PointLight(0xf59e0b, 0, 15);
+impactLight.position.set(0, 2.2, 0);
 scene.add(impactLight);
 
 const fxTemp = createFxAudio(new THREE.Group(), impactLight);
@@ -112,8 +139,8 @@ const fx = createFxAudio(boardSys.boardGroup, impactLight);
 const boardGroup = boardSys.boardGroup;
 
 const selectRing = new THREE.Mesh(
-  new THREE.RingGeometry(0.58, 0.76, 24),
-  new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false })
+  new THREE.RingGeometry(0.58, 0.78, 24),
+  new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })
 );
 selectRing.rotation.x = -Math.PI / 2;
 selectRing.position.y = 0.08;
@@ -161,8 +188,8 @@ let slowMoScale = 1;
 let cineFocusX = 0;
 let cineFocusZ = 0;
 let cineZoom = 0;
-let cineCamPos = new THREE.Vector3(0, 23, 18);
-let cineCamLook = new THREE.Vector3(0, 0.15, 0);
+let cineCamPos = new THREE.Vector3(0, 29, 22);
+let cineCamLook = new THREE.Vector3(0, 0.1, 0);
 let parallaxX = 0;
 let parallaxZ = 0;
 let targetParallaxX = 0;
@@ -171,6 +198,26 @@ let selectedChessPiece = null;
 let lastStampTime = 0;
 let lastSkidTime = 0;
 let comboTimeoutId = null;
+
+function speakTutorial(text) {
+  if (!tutVoiceEnabled || typeof window.speechSynthesis === 'undefined') return;
+  try {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ru-RU';
+    u.rate = 1.05;
+    window.speechSynthesis.speak(u);
+  } catch (_) {}
+}
+
+function renderTutorialStep() {
+  const step = TUTORIAL_STEPS[tutIndex] || TUTORIAL_STEPS[0];
+  if (tutStepEl) tutStepEl.textContent = `Обучение ${tutIndex + 1} / ${TUTORIAL_STEPS.length}`;
+  if (tutTitleEl) tutTitleEl.textContent = step.title;
+  if (tutTextEl) tutTextEl.textContent = step.text;
+  if (tutNextBtn) tutNextBtn.textContent = tutIndex >= TUTORIAL_STEPS.length - 1 ? 'В бой' : 'Дальше';
+  speakTutorial(`${step.title}. ${step.text}`);
+}
 
 function syncModeButtons() {
   document.querySelectorAll('.mode-btn').forEach(x => {
@@ -254,6 +301,12 @@ function findPieceAtCell(gx, gz, excludePiece = null) {
 
 function addPiece(team, type, x, z, gx = 0, gz = 0) {
   const s = SPECS[type];
+  const baseMass = s.mass;
+  const weightMul = type === 'king' ? 1.25 : type === 'rook' ? 1.15 : type === 'pawn' ? 0.85 : 1.0;
+  const mass = baseMass * weightMul;
+  const maxHp = type === 'king' ? Math.round(s.hp * 1.35) : s.hp;
+  const dmgOut = type === 'pawn' ? s.dmgOut * 0.72 : type === 'king' ? s.dmgOut * 1.18 : s.dmgOut;
+
   const b = buildPieceMesh(type, team, currentSkinKey);
   b.group.position.set(x, 0, z);
   boardGroup.add(b.group);
@@ -265,8 +318,8 @@ function addPiece(team, type, x, z, gx = 0, gz = 0) {
     falling: false, fallRotX: 0, fallRotZ: 0,
     isKnightJump: false, jumpPhase: 0, jumpStartX: 0, jumpStartZ: 0, jumpEndX: 0, jumpEndZ: 0,
     tiltX: 0, tiltZ: 0, vTiltX: 0, vTiltZ: 0,
-    r: s.r, mass: s.mass, hp: s.hp, maxHp: s.hp, bounce: s.bounce, grip: s.grip,
-    maxThrow: s.maxThrow, dmgOut: s.dmgOut, damp: s.damp, speed: s.speed,
+    r: s.r, mass, hp: maxHp, maxHp, bounce: s.bounce, grip: s.grip,
+    maxThrow: s.maxThrow, dmgOut, damp: s.damp, speed: s.speed,
     alive: true, grabbed: false
   });
 }
@@ -294,15 +347,17 @@ function updateUI() {
 
 function triggerCinemaImpact(x, z, heavy = false) {
   if (!cinemaMode) return;
-  cineFocusX = cineFocusX * 0.35 + x * 0.65;
-  cineFocusZ = cineFocusZ * 0.35 + z * 0.65;
-  cineZoom = Math.max(cineZoom, heavy ? 4.4 : 2.3);
-  slowMoTimer = Math.max(slowMoTimer, heavy ? 0.55 : 0.28);
-  slowMoScale = heavy ? 0.34 : 0.56;
+  cineFocusX = cineFocusX * 0.25 + x * 0.75;
+  cineFocusZ = cineFocusZ * 0.25 + z * 0.75;
+  cineZoom = Math.max(cineZoom, heavy ? 6.8 : 3.6);
+  slowMoTimer = Math.max(slowMoTimer, heavy ? 0.68 : 0.34);
+  slowMoScale = heavy ? 0.26 : 0.48;
+  impactLight.position.set(x, 2.4, z);
+  impactLight.intensity = heavy ? 9.5 : 5.0;
 }
 
 function stampBoardThrottled(x, z, r, hole, skinKey, nowMs) {
-  if (nowMs - lastStampTime < 80) return;
+  if (nowMs - lastStampTime < 75) return;
   lastStampTime = nowMs;
   boardSys.stampCrackAndHole(x, z, r, hole, skinKey);
 }
@@ -312,13 +367,13 @@ function startEdgeFall(p, dirX, dirZ) {
   p.falling = true;
   p.isKnightJump = false;
   p.grabbed = false;
-  p.vy = -3.6;
-  p.vx = dirX * Math.max(3.0, Math.abs(p.vx) * 0.72);
-  p.vz = dirZ * Math.max(3.0, Math.abs(p.vz) * 0.72);
-  p.fallRotX = (dirZ >= 0 ? 1 : -1) * 5.2;
-  p.fallRotZ = (dirX >= 0 ? -1 : 1) * 5.2;
+  p.vy = -3.8;
+  p.vx = dirX * Math.max(3.2, Math.abs(p.vx) * 0.74);
+  p.vz = dirZ * Math.max(3.2, Math.abs(p.vz) * 0.74);
+  p.fallRotX = (dirZ >= 0 ? 1 : -1) * 6.4;
+  p.fallRotZ = (dirX >= 0 ? -1 : 1) * 6.4;
   triggerCinemaImpact(p.x, p.z, true);
-  fx.playSound('clack', 0.55, p.mass, currentSkinKey);
+  fx.playSound('clack', 0.6, p.mass, currentSkinKey);
   if (!multiMoveEnabled && controlMode !== 'free') {
     waitingTurn = true;
     turnTimer = Math.max(turnTimer, 0.35);
@@ -333,10 +388,10 @@ function applyDamageVisuals(p, nx, nz, heavy) {
     const m = makePieceMaterial(p.team, currentSkinKey, stage);
     for (const part of p.parts) part.material = m;
   }
-  if (p.parts.length > 1 && (heavy || stage >= 2) && Math.random() < (heavy ? 0.65 : 0.3)) {
+  if (p.parts.length > 1 && (heavy || stage >= 2) && Math.random() < (heavy ? 0.7 : 0.35)) {
     const part = p.parts.splice(Math.floor(Math.random() * p.parts.length), 1)[0];
     p.mesh.remove(part);
-    fx.spawnShard(p.x + nx * 0.25, part.position.y, p.z + nz * 0.25, p.team, nx, nz, 2, 1.55, currentSkinKey, part.geometry);
+    fx.spawnShard(p.x + nx * 0.25, part.position.y, p.z + nz * 0.25, p.team, nx, nz, 2, 1.65, currentSkinKey, part.geometry);
   }
   if (ratio < 0.99 && p.alive) {
     p.hpPivot.visible = showHpBars;
@@ -354,17 +409,17 @@ function shatterPiece(p, nx, nz) {
   if (comboPop) { comboPop.textContent = `x${combo}`; comboPop.style.opacity = combo > 1 ? '1' : '0'; }
   clearTimeout(comboTimeoutId);
   comboTimeoutId = setTimeout(() => { if (comboPop) comboPop.style.opacity = '0'; }, 900);
-  hitstop = Math.max(hitstop, p.type === 'king' ? 0.08 : 0.045);
-  boardDip = Math.max(boardDip, p.type === 'king' ? 0.32 : 0.18);
+  hitstop = Math.max(hitstop, p.type === 'king' ? 0.095 : 0.055);
+  boardDip = Math.max(boardDip, p.type === 'king' ? 0.38 : 0.22);
   triggerCinemaImpact(p.x, p.z, true);
   fx.playSound('break', 1.0, p.mass, currentSkinKey);
-  stampBoardThrottled(p.x, p.z, p.type === 'king' ? 1.05 : 0.82, true, currentSkinKey, performance.now());
-  fx.spawnSoftFX(p.x, p.z, p.type === 'king' ? 2.2 : 1.6, currentMapKey, currentSkinKey);
-  for (const part of p.parts) fx.spawnShard(p.x, part.position.y, p.z, p.team, nx, nz, 2, 1.6, currentSkinKey, part.geometry);
-  fx.spawnShard(p.x, 0.45, p.z, p.team, nx, nz, p.type === 'king' ? 14 : 9, 1.65, currentSkinKey);
-  camPushX += nx * 0.65;
-  camPushZ += nz * 0.65;
-  camShake = Math.max(camShake, 0.85);
+  stampBoardThrottled(p.x, p.z, p.type === 'king' ? 1.15 : 0.88, true, currentSkinKey, performance.now());
+  fx.spawnSoftFX(p.x, p.z, p.type === 'king' ? 2.4 : 1.75, currentMapKey, currentSkinKey);
+  for (const part of p.parts) fx.spawnShard(p.x, part.position.y, p.z, p.team, nx, nz, 2, 1.75, currentSkinKey, part.geometry);
+  fx.spawnShard(p.x, 0.5, p.z, p.team, nx, nz, p.type === 'king' ? 16 : 11, 1.8, currentSkinKey);
+  camPushX += nx * 0.85;
+  camPushZ += nz * 0.85;
+  camShake = Math.max(camShake, 1.05);
 }
 
 let activePiece = null;
@@ -506,10 +561,12 @@ function executeChessMove(p, gx, gz, fromRemote = false) {
   const pos = gridToWorld(gx, gz);
   const dx = pos.x - p.x, dz = pos.z - p.z, dist = Math.hypot(dx, dz) || 1, nx = dx / dist, nz = dz / dist;
   p.gx = gx; p.gz = gz;
-  const ramBoost = p.type === 'rook' ? 16.5 : (p.type === 'queen' ? 14.0 : 10.2);
-  p.vx = nx * Math.min(28, dist * 2.5 + ramBoost);
-  p.vz = nz * Math.min(28, dist * 2.5 + ramBoost);
-  p.vRotY += (Math.random() - 0.5) * (p.type === 'rook' ? 16 : 10);
+  const ramBoost = p.type === 'rook' ? 17.5 : (p.type === 'queen' ? 15.0 : 10.8);
+  p.vx = nx * Math.min(30, dist * 2.6 + ramBoost);
+  p.vz = nz * Math.min(30, dist * 2.6 + ramBoost);
+  p.vRotY += (Math.random() - 0.5) * (p.type === 'rook' ? 18 : 11);
+  p.vTiltX += nz * 5.2;
+  p.vTiltZ -= nx * 5.2;
   if (target && target.team !== p.team) shatterPiece(target, nx, nz);
   else fx.playSound('clack', 0.65, p.mass, currentSkinKey);
   promotePawnIfNeeded(p);
@@ -567,7 +624,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
     selectedChessPiece = null; selectRing.visible = false;
     return;
   }
-  let best = null, bestD = 1.95;
+  let best = null, bestD = 2.05;
   for (const p of pieces) {
     if (!p.alive || p.falling || !canControlTeam(p.team)) continue;
     const d = Math.hypot(hit.x - p.x, hit.z - p.z);
@@ -617,12 +674,12 @@ window.addEventListener('pointermove', (e) => {
   if (!hit) return;
   const now = performance.now(), dtPtr = Math.max(0.008, (now - lastTimePtr) / 1000);
   if (lastHit) {
-    throwVx = throwVx * 0.45 + ((hit.x - lastHit.x) / dtPtr) * 0.55;
-    throwVz = throwVz * 0.45 + ((hit.z - lastHit.z) / dtPtr) * 0.55;
+    throwVx = throwVx * 0.42 + ((hit.x - lastHit.x) / dtPtr) * 0.58;
+    throwVz = throwVz * 0.42 + ((hit.z - lastHit.z) / dtPtr) * 0.58;
   }
   const cx = Math.max(-halfW + activePiece.r, Math.min(halfW - activePiece.r, hit.x));
   const cz = Math.max(-halfD + activePiece.r, Math.min(halfD - activePiece.r, hit.z));
-  const leash = Math.max(1.0, 3.3 - activePiece.mass * 0.3);
+  const leash = Math.max(1.1, 3.6 - activePiece.mass * 0.28);
   const dx = cx - activePiece.x, dz = cz - activePiece.z, dist = Math.hypot(dx, dz);
   activePiece.targetX = dist > leash ? activePiece.x + (dx / dist) * leash : cx;
   activePiece.targetZ = dist > leash ? activePiece.z + (dz / dist) * leash : cz;
@@ -654,10 +711,12 @@ const onUp = () => {
       p.jumpEndZ = Math.max(-halfD + p.r, Math.min(halfD - p.r, endZ));
       if (onlineActive) net.sendMove({ kind: 'pull', team: p.team, pieceType: p.type, x: p.x, z: p.z, isKnightJump: true, jumpEndX: p.jumpEndX, jumpEndZ: p.jumpEndZ });
     } else {
-      const dist = px || 1, mul = p.type === 'rook' ? 1.42 : 1.24;
+      const dist = px || 1, mul = p.type === 'rook' ? 1.45 : 1.28;
       p.vx = (dx / dist) * ratio * p.speed * mul;
       p.vz = (dz / dist) * ratio * p.speed * mul;
-      p.vRotY += (Math.random() - 0.5) * ratio * 12;
+      p.vRotY += (Math.random() - 0.5) * ratio * 13;
+      p.vTiltX += p.vz * 0.25;
+      p.vTiltZ -= p.vx * 0.25;
       if (onlineActive) net.sendMove({ kind: 'pull', team: p.team, pieceType: p.type, x: p.x, z: p.z, isKnightJump: false, vx: p.vx, vz: p.vz, vRotY: p.vRotY });
     }
     fx.playSound('clack', 0.65, p.mass, currentSkinKey);
@@ -667,11 +726,13 @@ const onUp = () => {
   p.grabbed = false;
   lastHit = null;
   const spd = Math.hypot(throwVx, throwVz);
-  const maxSp = p.maxThrow * 1.25;
+  const maxSp = p.maxThrow * 1.3;
   const sc = spd > maxSp ? maxSp / spd : 1;
-  p.vx = throwVx * sc * 1.12;
-  p.vz = throwVz * sc * 1.12;
-  p.vRotY += (Math.random() - 0.5) * 9;
+  p.vx = throwVx * sc * 1.15;
+  p.vz = throwVz * sc * 1.15;
+  p.vRotY += (Math.random() - 0.5) * 10;
+  p.vTiltX += p.vz * 0.28;
+  p.vTiltZ -= p.vx * 0.28;
   combo = 0;
   if (controlMode !== 'free' && !multiMoveEnabled) { waitingTurn = true; turnTimer = 0; }
 };
@@ -707,13 +768,41 @@ if ($('btnMenu')) $('btnMenu').onclick = () => { if (overlay) overlay.style.disp
 if ($('btnOverlayMenu')) $('btnOverlayMenu').onclick = () => { if (overlay) overlay.style.display = 'none'; gameOver = false; menuEl?.classList.remove('hidden'); document.body.classList.add('menu-open'); };
 if ($('btnReset')) $('btnReset').onclick = () => { if (overlay) overlay.style.display = 'none'; initRound(); };
 if ($('btnAgain')) $('btnAgain').onclick = () => { if (overlay) overlay.style.display = 'none'; initRound(); };
-if (tutSkipBtn) tutSkipBtn.onclick = () => tutHud?.classList.remove('active');
-if (tutNextBtn) tutNextBtn.onclick = () => tutHud?.classList.remove('active');
+
+if (tutVoiceBtn) {
+  tutVoiceBtn.onclick = () => {
+    tutVoiceEnabled = !tutVoiceEnabled;
+    tutVoiceBtn.classList.toggle('active', tutVoiceEnabled);
+    if (tutVoiceEnabled) renderTutorialStep();
+    else if (typeof window.speechSynthesis !== 'undefined') window.speechSynthesis.cancel();
+  };
+}
+if (tutRepeatBtn) tutRepeatBtn.onclick = () => renderTutorialStep();
+if (tutSkipBtn) {
+  tutSkipBtn.onclick = () => {
+    tutHud?.classList.remove('active');
+    if (typeof window.speechSynthesis !== 'undefined') window.speechSynthesis.cancel();
+  };
+}
+if (tutNextBtn) {
+  tutNextBtn.onclick = () => {
+    if (tutIndex < TUTORIAL_STEPS.length - 1) {
+      tutIndex++;
+      renderTutorialStep();
+    } else {
+      tutHud?.classList.remove('active');
+      if (typeof window.speechSynthesis !== 'undefined') window.speechSynthesis.cancel();
+    }
+  };
+}
+
 window.addEventListener('start-tutorial', () => {
   controlMode = 'hands';
   syncModeButtons();
   initRound();
+  tutIndex = 0;
   tutHud?.classList.add('active');
+  renderTutorialStep();
 });
 
 let lastTime = performance.now();
@@ -738,9 +827,9 @@ function animate(now) {
   camShake *= Math.pow(0.006, rawDt);
   camPushX *= Math.pow(0.02, rawDt);
   camPushZ *= Math.pow(0.02, rawDt);
-  cineZoom *= Math.pow(0.18, rawDt);
-  cineFocusX *= Math.pow(0.14, rawDt);
-  cineFocusZ *= Math.pow(0.14, rawDt);
+  cineZoom *= Math.pow(0.24, rawDt);
+  cineFocusX *= Math.pow(0.18, rawDt);
+  cineFocusZ *= Math.pow(0.18, rawDt);
 
   parallaxX += (targetParallaxX - parallaxX) * Math.min(1, rawDt * 6);
   parallaxZ += (targetParallaxZ - parallaxZ) * Math.min(1, rawDt * 6);
@@ -751,7 +840,14 @@ function animate(now) {
     const k = Math.min(1, dt * activePiece.grip);
     activePiece.x += (activePiece.targetX - activePiece.x) * k;
     activePiece.z += (activePiece.targetZ - activePiece.z) * k;
-    activePiece.y += (0.55 - activePiece.y) * Math.min(1, dt * 10);
+    activePiece.y += (0.85 - activePiece.y) * Math.min(1, dt * 11);
+    activePiece.tiltX += ((activePiece.targetZ - activePiece.z) * 0.28 - activePiece.tiltX) * Math.min(1, dt * 10);
+    activePiece.tiltZ += (-(activePiece.targetX - activePiece.x) * 0.28 - activePiece.tiltZ) * Math.min(1, dt * 10);
+    if (cinemaMode) {
+      cineFocusX += (activePiece.x - cineFocusX) * Math.min(1, rawDt * 5.5);
+      cineFocusZ += (activePiece.z - cineFocusZ) * Math.min(1, rawDt * 5.5);
+      cineZoom = Math.max(cineZoom, 3.2);
+    }
   }
 
   for (const p of pieces) {
@@ -760,8 +856,9 @@ function animate(now) {
     const t = Math.min(1, p.jumpPhase);
     p.x = p.jumpStartX + (p.jumpEndX - p.jumpStartX) * t;
     p.z = p.jumpStartZ + (p.jumpEndZ - p.jumpStartZ) * t;
-    p.y = Math.sin(t * Math.PI) * 3.4;
-    if (t >= 1) { p.isKnightJump = false; p.y = 0; }
+    p.y = Math.sin(t * Math.PI) * 3.6;
+    p.tiltX = Math.sin(t * Math.PI * 2) * 0.45;
+    if (t >= 1) { p.isKnightJump = false; p.y = 0; p.tiltX = 0; }
   }
 
   const { halfW, halfD, cols, rows } = boardSys.getMetrics();
@@ -810,28 +907,58 @@ function animate(now) {
           const vn = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
           if (vn < -0.9) {
             const relSp = Math.abs(vn);
-            const imp = Math.min(20.0, -(1 + Math.min(a.bounce, b.bounce) * 0.72) * vn / (1 / a.mass + 1 / b.mass) * mapCfg.scatterMul * 1.25);
-            if (!a.grabbed) { a.vx -= (imp / a.mass) * nx * 0.92; a.vz -= (imp / a.mass) * nz * 0.92; }
-            if (!b.grabbed) { b.vx += (imp / b.mass) * nx * 0.92; b.vz += (imp / b.mass) * nz * 0.92; }
-            if (s === 0 && relSp > 2.2) {
+            const massRatioAB = Math.pow(b.mass / a.mass, 1.65);
+            const massRatioBA = Math.pow(a.mass / b.mass, 1.65);
+            const imp = Math.min(
+              22.0,
+              -(1 + Math.min(a.bounce, b.bounce) * 0.65) * vn / (1 / a.mass + 1 / b.mass) * mapCfg.scatterMul * 1.15
+            );
+            const pushA = Math.min(1.0, Math.pow(b.mass / a.mass, 0.85));
+            const pushB = Math.min(1.0, Math.pow(a.mass / b.mass, 0.85));
+            if (!a.grabbed) {
+              a.vx -= (imp / a.mass) * nx * 0.9 * pushA;
+              a.vz -= (imp / a.mass) * nz * 0.9 * pushA;
+              a.vTiltX -= nz * relSp * 0.28 * pushA;
+              a.vTiltZ += nx * relSp * 0.28 * pushA;
+            }
+            if (!b.grabbed) {
+              b.vx += (imp / b.mass) * nx * 0.9 * pushB;
+              b.vz += (imp / b.mass) * nz * 0.9 * pushB;
+              b.vTiltX += nz * relSp * 0.28 * pushB;
+              b.vTiltZ -= nx * relSp * 0.28 * pushB;
+            }
+            if (s === 0 && relSp > 2.6) {
               const mx = (a.x + b.x) * 0.5, mz = (a.z + b.z) * 0.5;
-              const heavy = relSp > 6.2;
-              fx.playSound('clack', Math.min(1, relSp / 11), (a.mass + b.mass) * 0.5, currentSkinKey);
-              fx.spawnShard(mx, 0.35, mz, relSp > 5 ? b.team : a.team, nx, nz, heavy ? 7 : 3, heavy ? 1.45 : 0.95, currentSkinKey);
+              const heavy = relSp > 6.8;
+              fx.playSound('clack', Math.min(1, relSp / 12), (a.mass + b.mass) * 0.5, currentSkinKey);
+              fx.spawnShard(mx, 0.35, mz, relSp > 5 ? b.team : a.team, nx, nz, heavy ? 8 : 3, heavy ? 1.55 : 0.95, currentSkinKey);
               if (heavy) {
-                hitstop = Math.max(hitstop, 0.035);
-                boardDip = Math.max(boardDip, 0.14);
-                camShake = Math.max(camShake, 0.45);
+                hitstop = Math.max(hitstop, 0.045);
+                boardDip = Math.max(boardDip, 0.18);
+                camShake = Math.max(camShake, 0.65);
                 triggerCinemaImpact(mx, mz, false);
-                stampBoardThrottled(mx, mz, 0.58, false, currentSkinKey, performance.now());
+                stampBoardThrottled(mx, mz, 0.65, false, currentSkinKey, performance.now());
               }
               if (a.team !== b.team) {
-                a.hp -= relSp * 3.1 * (b.mass / a.mass) * b.dmgOut;
-                b.hp -= relSp * 3.1 * (a.mass / b.mass) * a.dmgOut;
-                applyDamageVisuals(a, -nx, -nz, heavy);
-                applyDamageVisuals(b, nx, nz, heavy);
-                if (a.hp <= 0) shatterPiece(a, -nx, -nz);
-                if (b.hp <= 0) shatterPiece(b, nx, nz);
+                const calcDmg = (attacker, defender, ratio) => {
+                  const minSpeed = defender.type === 'king' ? 5.2 : 3.2;
+                  if (relSp < minSpeed) return 0;
+                  const raw = (relSp - minSpeed * 0.5) * 1.45 * ratio * attacker.dmgOut;
+                  const kingCap = defender.type === 'king' ? defender.maxHp * 0.28 : defender.maxHp * 0.65;
+                  return Math.min(kingCap, raw);
+                };
+                const dmgToA = calcDmg(b, a, massRatioBA);
+                const dmgToB = calcDmg(a, b, massRatioAB);
+                if (dmgToA > 0) {
+                  a.hp -= dmgToA;
+                  applyDamageVisuals(a, -nx, -nz, heavy);
+                  if (a.hp <= 0) shatterPiece(a, -nx, -nz);
+                }
+                if (dmgToB > 0) {
+                  b.hp -= dmgToB;
+                  applyDamageVisuals(b, nx, nz, heavy);
+                  if (b.hp <= 0) shatterPiece(b, nx, nz);
+                }
               }
             }
           }
@@ -845,8 +972,8 @@ function animate(now) {
     if (p.falling) {
       p.vy -= 38 * dt;
       p.x += p.vx * dt * 0.82; p.z += p.vz * dt * 0.82; p.y += p.vy * dt;
-      p.tiltX = Math.max(-1.45, Math.min(1.45, p.tiltX + p.fallRotX * dt));
-      p.tiltZ = Math.max(-1.45, Math.min(1.45, p.tiltZ + p.fallRotZ * dt));
+      p.tiltX = Math.max(-1.55, Math.min(1.55, p.tiltX + p.fallRotX * dt));
+      p.tiltZ = Math.max(-1.55, Math.min(1.55, p.tiltZ + p.fallRotZ * dt));
       p.mesh.position.set(p.x, p.y, p.z); p.mesh.rotation.set(p.tiltX, p.rotY, p.tiltZ);
       if (p.y < -9) { p.alive = false; p.mesh.visible = false; }
       continue;
@@ -860,6 +987,18 @@ function animate(now) {
     }
     if (sp < 0.18 && !p.grabbed) { p.vx = 0; p.vz = 0; } else if (!p.grabbed) moving++;
     if (!p.grabbed && !p.isKnightJump && p.y > 0) p.y = Math.max(0, p.y - 12 * dt);
+
+    if (!p.grabbed && !p.isKnightJump) {
+      const targetTiltX = Math.max(-0.55, Math.min(0.55, p.vz * 0.04));
+      const targetTiltZ = Math.max(-0.55, Math.min(0.55, -p.vx * 0.04));
+      p.vTiltX += (targetTiltX - p.tiltX) * 28 * dt;
+      p.vTiltZ += (targetTiltZ - p.tiltZ) * 28 * dt;
+      p.vTiltX *= Math.pow(0.08, dt);
+      p.vTiltZ *= Math.pow(0.08, dt);
+      p.tiltX += p.vTiltX * dt;
+      p.tiltZ += p.vTiltZ * dt;
+    }
+
     p.rotY += p.vRotY * dt; p.vRotY *= Math.pow(0.08, dt);
     p.mesh.position.set(p.x, p.y, p.z);
     p.mesh.rotation.set(p.tiltX, p.rotY, p.tiltZ);
@@ -932,6 +1071,7 @@ function animate(now) {
           const d = Math.hypot(dx, dz) || 1;
           const sp = Math.min(s.maxThrow * 1.15, (14.5 + Math.random() * 6.5) * diff.powerMul);
           s.vx = (dx / d) * sp; s.vz = (dz / d) * sp; s.vRotY += (Math.random() - 0.5) * 9;
+          s.vTiltX += s.vz * 0.22; s.vTiltZ -= s.vx * 0.22;
           if (!multiMoveEnabled) { waitingTurn = true; turnTimer = 0; }
         }
       } else {
@@ -947,21 +1087,22 @@ function animate(now) {
   const zoomEff = cinemaMode ? cineZoom : 0;
   const focusX = cinemaMode ? cineFocusX : 0;
   const focusZ = cinemaMode ? cineFocusZ : 0;
-  const distCam = (isPortrait ? 26.5 : 18.2) - zoomEff;
+  const baseDist = isPortrait ? 33.5 : 20.5;
+  const distCam = Math.max(12.5, baseDist - zoomEff);
   const sideDir = onlineActive && myNetTeam === 1 ? -1 : 1;
 
-  const shakeX = (Math.random() - 0.5) * camShake * 0.45;
-  const shakeY = (Math.random() - 0.5) * camShake * 0.35;
+  const shakeX = (Math.random() - 0.5) * camShake * 0.55;
+  const shakeY = (Math.random() - 0.5) * camShake * 0.42;
 
   _tmpVecA.set(
-    focusX * 0.45 + camPushX * 0.35 + shakeX,
-    distCam * (isPortrait ? 1.08 : 0.92) + shakeY,
-    focusZ * 0.45 + distCam * 0.68 * sideDir + camPushZ * 0.35
+    focusX * 0.42 + camPushX * 0.35 + shakeX,
+    distCam * (isPortrait ? 1.12 : 0.94) + shakeY,
+    focusZ * 0.42 + distCam * 0.66 * sideDir + camPushZ * 0.35
   );
-  _tmpVecB.set(focusX * 0.65, 0.15, focusZ * 0.65);
+  _tmpVecB.set(focusX * 0.6, 0.1, focusZ * 0.6);
 
-  cineCamPos.lerp(_tmpVecA, 1 - Math.exp(-rawDt * 7.5));
-  cineCamLook.lerp(_tmpVecB, 1 - Math.exp(-rawDt * 9.0));
+  cineCamPos.lerp(_tmpVecA, 1 - Math.exp(-rawDt * 7.2));
+  cineCamLook.lerp(_tmpVecB, 1 - Math.exp(-rawDt * 8.8));
   camera.up.set(0, 1, 0);
   camera.position.copy(cineCamPos);
   camera.lookAt(cineCamLook);
