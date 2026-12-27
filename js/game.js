@@ -34,7 +34,7 @@ const netStatusEl = document.getElementById('netStatus');
 
 let ruleMode = 'smash', mapChoice = 'classic', currentMapKey = 'classic', skinChoice = 'marble', currentSkinKey = 'marble';
 let controlMode = 'pull', oppMode = 'bot', showHpBars = false, cinemaMode = true;
-let onlineActive = false, myNetTeam = null; // 0 = white, 1 = black
+let onlineActive = false, myNetTeam = null;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 260);
@@ -119,7 +119,6 @@ if (tutVoiceBtn) tutVoiceBtn.onclick = () => { voiceEnabled = !voiceEnabled; tut
 if (tutRepeatBtn) tutRepeatBtn.onclick = () => { voiceEnabled = true; tutVoiceBtn?.classList.add('active'); speakTutorialStep(TUT_STEPS[tutorialIdx]?.text || ''); };
 window.addEventListener('start-tutorial', startTutorial);
 
-// Сеть (WebSocket комнаты)
 const net = createNetClient((msg) => {
   if (msg.type === 'status') { netStatusEl.textContent = msg.text; return; }
   if (msg.type === 'joined') {
@@ -181,16 +180,28 @@ function readGridSettings() {
   };
 }
 function readTeamCounts(prefix) {
-  const readCnt = (id, def) => Math.max(0, Math.min(10, parseInt(document.getElementById(id)?.value ?? def, 10) || 0));
-  const queens = readCnt(prefix + 'Queen', 1), rooks = readCnt(prefix + 'Rook', 2), knights = readCnt(prefix + 'Knight', 2), bishops = readCnt(prefix + 'Bishop', 2), pawns = readCnt(prefix + 'Pawn', 8);
-  return { queens, rooks, knights, bishops, pawns, isStandard: queens === 1 && rooks === 2 && knights === 2 && bishops === 2 && pawns === 8 };
+  const readCnt = (id, def) => {
+    const raw = parseInt(document.getElementById(id)?.value ?? String(def), 10);
+    return Number.isFinite(raw) ? Math.max(0, Math.min(10, raw)) : def;
+  };
+  return {
+    queens: readCnt(prefix + 'Queen', 1),
+    rooks: readCnt(prefix + 'Rook', 2),
+    knights: readCnt(prefix + 'Knight', 2),
+    bishops: readCnt(prefix + 'Bishop', 2),
+    pawns: readCnt(prefix + 'Pawn', 8)
+  };
 }
-function buildBackRowForTeam(cols, counts) {
-  if (cols === 8 && counts.isStandard) return ['rook', 'knight', 'bishop', 'queen', 'king', 'bishop', 'knight', 'rook'];
-  const pool = [...Array(counts.rooks).fill('rook'), ...Array(counts.knights).fill('knight'), ...Array(counts.bishops).fill('bishop'), ...Array(counts.queens).fill('queen')].slice(0, Math.max(0, cols - 1));
-  pool.splice(Math.floor(pool.length / 2), 0, 'king');
-  while (pool.length < cols) pool.push('pawn');
-  return pool.slice(0, cols);
+function buildArmyList(counts) {
+  const list = [
+    ...Array(counts.rooks).fill('rook'),
+    ...Array(counts.knights).fill('knight'),
+    ...Array(counts.bishops).fill('bishop'),
+    ...Array(counts.queens).fill('queen'),
+    ...Array(counts.pawns).fill('pawn')
+  ];
+  if (list.length === 0) list.push('king');
+  return list;
 }
 
 function addPiece(team, type, x, z, gx = 0, gz = 0) {
@@ -249,22 +260,27 @@ function initRound() {
   waitingTurn = false; gameOver = false; turn = 0; botTimer = 0; hitstop = 0; combo = 0; boardDip = 0; slowMoTimer = 0; cineZoom = 0;
   knightAimGroup.visible = false; selectRing.visible = false; powerBarWrap.style.opacity = '0'; overlay.style.display = 'none';
 
-  const wCounts = readTeamCounts('w'), bCounts = readTeamCounts('b');
-  const wBack = buildBackRowForTeam(cols, wCounts), bBack = buildBackRowForTeam(cols, bCounts);
-  const occupied = new Set();
-  const placeUnique = (team, type, gx, gz) => { const k = `${gx},${gz}`; if (occupied.has(k)) return; occupied.add(k); const w = gridToWorld(gx, gz); addPiece(team, type, w.x, w.z, gx, gz); };
+  const wList = buildArmyList(readTeamCounts('w'));
+  const bList = buildArmyList(readTeamCounts('b'));
   const backRow0 = rows - 1, pawnRow0 = Math.max(0, rows - 2), backRow1 = 0, pawnRow1 = Math.min(rows - 1, 1);
 
-  if (ruleMode === 'chess') {
-    for (let i = 0; i < cols; i++) { placeUnique(0, wBack[i], i, backRow0); placeUnique(1, bBack[i], i, backRow1); }
-    const wp = Math.min(cols, wCounts.pawns), bp = Math.min(cols, bCounts.pawns);
-    for (let i = 0; i < wp; i++) placeUnique(0, 'pawn', wp === cols ? i : Math.floor((i + 0.5) * (cols / wp)), pawnRow0);
-    for (let i = 0; i < bp; i++) placeUnique(1, 'pawn', bp === cols ? i : Math.floor((i + 0.5) * (cols / bp)), pawnRow1);
-  } else {
-    for (let i = 0; i < cols; i++) { const x = -halfW + (i + 0.5) * (boardW / cols); addPiece(0, wBack[i], x, halfD - 1.05 * scale, i, backRow0); addPiece(1, bBack[i], x, -halfD + 1.05 * scale, i, backRow1); }
-    for (let i = 0; i < wCounts.pawns; i++) addPiece(0, 'pawn', -halfW + (i + 1) * (boardW / (wCounts.pawns + 1)), halfD - 2.45 * scale, Math.min(cols - 1, i), pawnRow0);
-    for (let i = 0; i < bCounts.pawns; i++) addPiece(1, 'pawn', -halfW + (i + 1) * (boardW / (bCounts.pawns + 1)), -halfD + 2.45 * scale, Math.min(cols - 1, i), pawnRow1);
-  }
+  const placeTeam = (team, list) => {
+    list.forEach((type, idx) => {
+      const gx = idx % cols;
+      const rowOffset = Math.floor(idx / cols);
+      const gz = team === 0
+        ? Math.max(0, (rowOffset === 0 ? backRow0 : pawnRow0) - Math.max(0, rowOffset - 1))
+        : Math.min(rows - 1, (rowOffset === 0 ? backRow1 : pawnRow1) + Math.max(0, rowOffset - 1));
+      const x = -halfW + (gx + 0.5) * (boardW / cols);
+      const z = ruleMode === 'chess'
+        ? gridToWorld(gx, gz).z
+        : (team === 0 ? halfD - (1.05 + rowOffset * 1.25) * scale : -halfD + (1.05 + rowOffset * 1.25) * scale);
+      addPiece(team, type, x, z, gx, gz);
+    });
+  };
+
+  placeTeam(0, wList);
+  placeTeam(1, bList);
   syncToggles(); updateUI();
 }
 
@@ -278,24 +294,19 @@ function resetMenuToDefault() {
   syncToggles(); initRound();
 }
 
-function isPathClear(gx0, gz0, gx1, gz1) {
-  const stepX = Math.sign(gx1 - gx0), stepZ = Math.sign(gz1 - gz0);
-  let x = gx0 + stepX, z = gz0 + stepZ;
-  while (x !== gx1 || z !== gz1) { if (pieces.some(o => o.alive && !o.falling && o.gx === x && o.gz === z)) return false; x += stepX; z += stepZ; }
-  return true;
-}
+// Пробитие сквозь фигуры разрешено — хаос-таран
 function isChessMoveLegal(p, gx, gz) {
   const { cols, rows } = boardSys.getMetrics();
   if (gx < 0 || gx >= cols || gz < 0 || gz >= rows || (gx === p.gx && gz === p.gz)) return false;
   const occ = pieces.find(o => o.alive && !o.falling && o.gx === gx && o.gz === gz);
   if (occ && occ.team === p.team) return false;
   const dx = gx - p.gx, dz = gz - p.gz, adx = Math.abs(dx), adz = Math.abs(dz);
-  if (p.type === 'pawn') { const dir = p.team === 0 ? -1 : 1, startRow = p.team === 0 ? rows - 2 : 1; return (dx === 0 && dz === dir && !occ) || (dx === 0 && p.gz === startRow && dz === dir * 2 && !occ && isPathClear(p.gx, p.gz, gx, gz)) || (adx === 1 && dz === dir && occ); }
+  if (p.type === 'pawn') { const dir = p.team === 0 ? -1 : 1, startRow = p.team === 0 ? rows - 2 : 1; return (dx === 0 && dz === dir && !occ) || (dx === 0 && p.gz === startRow && dz === dir * 2 && !occ) || (adx === 1 && dz === dir && occ); }
   if (p.type === 'knight') return (adx === 1 && adz === 2) || (adx === 2 && adz === 1);
   if (p.type === 'king') return adx <= 1 && adz <= 1;
-  if (p.type === 'rook') return (dx === 0 || dz === 0) && isPathClear(p.gx, p.gz, gx, gz);
-  if (p.type === 'bishop') return adx === adz && isPathClear(p.gx, p.gz, gx, gz);
-  return (dx === 0 || dz === 0 || adx === adz) && isPathClear(p.gx, p.gz, gx, gz);
+  if (p.type === 'rook') return dx === 0 || dz === 0;
+  if (p.type === 'bishop') return adx === adz;
+  return dx === 0 || dz === 0 || adx === adz;
 }
 function promotePawnIfNeeded(p) {
   const { rows } = boardSys.getMetrics();
@@ -311,9 +322,9 @@ function executeChessMove(p, gx, gz, fromRemote = false) {
   const target = pieces.find(o => o.alive && !o.falling && o.gx === gx && o.gz === gz);
   const pos = gridToWorld(gx, gz), dx = pos.x - p.x, dz = pos.z - p.z, dist = Math.hypot(dx, dz) || 1, nx = dx / dist, nz = dz / dist;
   p.gx = gx; p.gz = gz;
-  const ramBoost = p.type === 'rook' ? 13.5 : (p.type === 'queen' ? 11.4 : 8.2);
-  p.vx = nx * Math.min(24, dist * 2.2 + ramBoost); p.vz = nz * Math.min(24, dist * 2.2 + ramBoost);
-  p.vRotY += (Math.random() - 0.5) * (p.type === 'rook' ? 14 : 9); p.vTiltX += nz * (p.type === 'rook' ? 4.4 : 2.5); p.vTiltZ -= nx * (p.type === 'rook' ? 4.4 : 2.5);
+  const ramBoost = p.type === 'rook' ? 14.5 : (p.type === 'queen' ? 12.2 : 8.8);
+  p.vx = nx * Math.min(26, dist * 2.3 + ramBoost); p.vz = nz * Math.min(26, dist * 2.3 + ramBoost);
+  p.vRotY += (Math.random() - 0.5) * (p.type === 'rook' ? 15 : 9); p.vTiltX += nz * (p.type === 'rook' ? 4.6 : 2.5); p.vTiltZ -= nx * (p.type === 'rook' ? 4.6 : 2.5);
   if (target) { hitstop = Math.max(hitstop, p.type === 'rook' ? 0.08 : 0.048); boardDip = Math.max(boardDip, p.type === 'rook' ? 0.28 : 0.16); triggerCinemaImpact(pos.x, pos.z, p.type === 'rook' || target.type === 'king'); fx.spawnSoftFX(pos.x, pos.z, p.type === 'rook' ? 2.2 : 1.6, currentMapKey, currentSkinKey); boardSys.stampCrackAndHole(pos.x, pos.z, p.type === 'rook' ? 0.95 : 0.72, true, currentSkinKey); shatterPiece(target, nx, nz); }
   else fx.playSound('clack', 0.58, p.mass, currentSkinKey);
   promotePawnIfNeeded(p);
@@ -421,6 +432,10 @@ document.querySelectorAll('.opp-btn').forEach(b => b.onclick = () => { document.
 document.querySelectorAll('.map-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.map-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); mapChoice = b.dataset.map; resolveThemeForRound(); initRound(); });
 document.querySelectorAll('.skin-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.skin-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); skinChoice = b.dataset.skin; initRound(); });
 document.querySelectorAll('.size-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.size-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); document.getElementById('cfgCols').value = b.dataset.cols; document.getElementById('cfgRows').value = b.dataset.rows; initRound(); });
+for (const id of ['cfgCols', 'cfgRows', 'cfgScale', 'wQueen', 'wRook', 'wKnight', 'wBishop', 'wPawn', 'bQueen', 'bRook', 'bKnight', 'bBishop', 'bPawn']) {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('change', initRound);
+}
 
 document.getElementById('btnNetConnect').onclick = () => net.connect(netRoomInput.value, netWsInput.value);
 document.getElementById('btnNetCopy').onclick = () => {
@@ -532,9 +547,6 @@ function animate(now) {
     p.rotY += p.vRotY * dt; p.vRotY *= Math.pow(0.08, dt); p.mesh.position.set(p.x, p.y, p.z); p.mesh.rotation.set(p.tiltX, p.rotY, p.tiltZ);
     if (p.hpPivot.visible) p.hpPivot.lookAt(camera.position);
   }
-  if (ruleMode === 'chess' && moving === 0) {
-    for (const p of pieces) { if (!p.alive || p.falling) continue; const goal = gridToWorld(p.gx, p.gz); p.x += (goal.x - p.x) * Math.min(1, dt * 12); p.z += (goal.z - p.z) * Math.min(1, dt * 12); }
-  }
   fx.updateScrapeSound(speedSum); fx.updateFx(dt, currentSkinKey);
 
   if (!gameOver && !tutorialActive && menuEl.classList.contains('hidden')) {
@@ -572,8 +584,7 @@ function animate(now) {
     camera.position.copy(tutCamPos); camera.lookAt(tutCamLook);
   } else if (flatBoard) {
     const distFlat = aspect < 0.72 ? 22.8 : 18.6;
-    camShake *= Math.pow(0.04, rawDt);
-    camera.position.set((Math.random() - 0.5) * camShake * 0.35, distFlat, 0.01);
+    camera.position.set(0, distFlat, 0.01);
     camera.lookAt(0, 0, 0);
   } else {
     let targetZoom = 0, targetLookX = 0, targetLookZ = 0.25;
