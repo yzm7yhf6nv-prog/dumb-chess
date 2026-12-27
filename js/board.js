@@ -19,9 +19,7 @@ export function createBoardSystem(scene, ringTex, smokeTex, frostTex, emberTex) 
 
   const frameMat = new THREE.MeshStandardMaterial({ color: 0x261a16, roughness: 0.32, metalness: 0.62 });
   const slab = new THREE.Mesh(new THREE.BoxGeometry(BOARD_W + 0.96, 0.72, BOARD_D + 0.96), frameMat);
-  slab.position.y = -0.39;
-  slab.receiveShadow = true;
-  slab.castShadow = true;
+  slab.position.y = -0.39; slab.receiveShadow = true; slab.castShadow = true;
   boardGroup.add(slab);
 
   const trimMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.22, metalness: 0.88, emissive: 0x451a03, emissiveIntensity: 0.5 });
@@ -34,16 +32,14 @@ export function createBoardSystem(scene, ringTex, smokeTex, frostTex, emberTex) 
     blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
   });
   const aura = new THREE.Mesh(new THREE.PlaneGeometry(BOARD_W + 7.2, BOARD_D + 7.2), auraMat);
-  aura.rotation.x = -Math.PI / 2;
-  aura.position.y = -0.72;
+  aura.rotation.x = -Math.PI / 2; aura.position.y = -0.72;
   boardGroup.add(aura);
 
   const boardMat = new THREE.MeshPhysicalMaterial({
     map: tex, roughness: 0.2, metalness: 0.22, clearcoat: 0.55, clearcoatRoughness: 0.18, envMapIntensity: 1.55
   });
   const surface = new THREE.Mesh(new THREE.BoxGeometry(BOARD_W, 0.18, BOARD_D), boardMat);
-  surface.position.y = -0.02;
-  surface.receiveShadow = true;
+  surface.position.y = -0.02; surface.receiveShadow = true;
   boardGroup.add(surface);
 
   const ambient = [];
@@ -54,32 +50,24 @@ export function createBoardSystem(scene, ringTex, smokeTex, frostTex, emberTex) 
     rows = Math.max(5, Math.min(14, r | 0));
     boardW = BOARD_W * scaleMul;
     boardD = BOARD_D * scaleMul;
-
-    const sx = boardW / BOARD_W;
-    const sz = boardD / BOARD_D;
-    slab.scale.set(sx, 1, sz);
-    trim.scale.set(sx, 1, sz);
-    surface.scale.set(sx, 1, sz);
-    aura.scale.set(sx, sz, 1);
+    const sx = boardW / BOARD_W, sz = boardD / BOARD_D;
+    slab.scale.set(sx, 1, sz); trim.scale.set(sx, 1, sz); surface.scale.set(sx, 1, sz); aura.scale.set(sx, sz, 1);
     resetTexture(mapKey);
   }
 
   function resetTexture(key = mapKey) {
     mapKey = key;
     const m = MAPS[key] || MAPS.classic;
-    const cw = canvas.width / cols;
-    const ch = canvas.height / rows;
+    const cw = canvas.width / cols, ch = canvas.height / rows;
     const hexA = '#' + m.lightA.toString(16).padStart(6, '0');
     const hexB = '#' + m.lightB.toString(16).padStart(6, '0');
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        const x0 = c * cw;
-        const y0 = r * ch;
+        const x0 = c * cw, y0 = r * ch;
         ctx.fillStyle = (r + c) % 2 === 0 ? hexA : hexB;
         ctx.fillRect(x0, y0, cw, ch);
 
-        // Лёгкий мраморный/каменный шум внутри клетки
         const g = ctx.createRadialGradient(x0 + cw * 0.5, y0 + ch * 0.5, 4, x0 + cw * 0.5, y0 + ch * 0.5, Math.max(cw, ch) * 0.75);
         g.addColorStop(0, 'rgba(255,255,255,0.10)');
         g.addColorStop(0.7, 'rgba(255,255,255,0.01)');
@@ -87,7 +75,6 @@ export function createBoardSystem(scene, ringTex, smokeTex, frostTex, emberTex) 
         ctx.fillStyle = g;
         ctx.fillRect(x0, y0, cw, ch);
 
-        // Тонкая фаска по краям клетки
         ctx.strokeStyle = 'rgba(255,255,255,0.09)';
         ctx.lineWidth = 2;
         ctx.strokeRect(x0 + 2, y0 + 2, cw - 4, ch - 4);
@@ -98,7 +85,6 @@ export function createBoardSystem(scene, ringTex, smokeTex, frostTex, emberTex) 
     ctx.lineWidth = key === 'minecraft' ? 4 : 1.5;
     for (let c = 0; c <= cols; c++) { ctx.beginPath(); ctx.moveTo(c * cw, 0); ctx.lineTo(c * cw, canvas.height); ctx.stroke(); }
     for (let r = 0; r <= rows; r++) { ctx.beginPath(); ctx.moveTo(0, r * ch); ctx.lineTo(canvas.width, r * ch); ctx.stroke(); }
-
     tex.needsUpdate = true;
   }
 
@@ -120,14 +106,12 @@ export function createBoardSystem(scene, ringTex, smokeTex, frostTex, emberTex) 
     }
   }
 
-  // Детализированные сколы и трещины на доске (без чёрных дыр)
   function stampCrackAndHole(x, z, rad = 0.65, heavy = false, skin = 'marble') {
     const u = (x / boardW + 0.5) * canvas.width;
     const v = (z / boardD + 0.5) * canvas.height;
     const r = Math.min(82, rad * (canvas.width / boardW) * 0.65);
 
     ctx.save();
-    // Мягкое пятно скола с объёмным ободком
     const g = ctx.createRadialGradient(u, v, r * 0.05, u, v, r);
     if (skin === 'ice') {
       g.addColorStop(0, 'rgba(240,249,255,0.52)');
@@ -145,7 +129,6 @@ export function createBoardSystem(scene, ringTex, smokeTex, frostTex, emberTex) 
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(u, v, r, 0, Math.PI * 2); ctx.fill();
 
-    // Ломаные трещины с подсветкой края
     const rays = heavy ? 7 : 4;
     for (let i = 0; i < rays; i++) {
       const a = (i / rays) * Math.PI * 2 + (Math.random() - 0.5) * 0.55;
@@ -169,21 +152,16 @@ export function createBoardSystem(scene, ringTex, smokeTex, frostTex, emberTex) 
       ctx.stroke();
     }
 
-    // Мелкие отколовшиеся чешуйки вокруг удара
     const chips = heavy ? 12 : 6;
     for (let i = 0; i < chips; i++) {
       const ang = Math.random() * Math.PI * 2;
       const dist = r * (0.2 + Math.random() * 0.85);
-      const px = u + Math.cos(ang) * dist;
-      const py = v + Math.sin(ang) * dist;
+      const px = u + Math.cos(ang) * dist, py = v + Math.sin(ang) * dist;
       const sz = 2.5 + Math.random() * (heavy ? 5.5 : 3.2);
       ctx.fillStyle = skin === 'ice' ? 'rgba(240,249,255,0.65)' : (skin === 'ash' ? 'rgba(253,186,116,0.45)' : 'rgba(65,48,38,0.36)');
       ctx.beginPath();
-      ctx.moveTo(px, py - sz);
-      ctx.lineTo(px + sz * 0.9, py + sz * 0.6);
-      ctx.lineTo(px - sz * 0.8, py + sz * 0.5);
-      ctx.closePath();
-      ctx.fill();
+      ctx.moveTo(px, py - sz); ctx.lineTo(px + sz * 0.9, py + sz * 0.6); ctx.lineTo(px - sz * 0.8, py + sz * 0.5);
+      ctx.closePath(); ctx.fill();
     }
     ctx.restore();
     tex.needsUpdate = true;
@@ -203,26 +181,16 @@ export function createBoardSystem(scene, ringTex, smokeTex, frostTex, emberTex) 
   function applyTheme(key, skyUniforms, rimLight, warmLight) {
     mapKey = key;
     const m = MAPS[key] || MAPS.classic;
-    skyUniforms.uTop.value.copy(m.cTop);
-    skyUniforms.uMid.value.copy(m.cMid);
-    skyUniforms.uBot.value.copy(m.cBot);
-    skyUniforms.uGlow.value.copy(m.cGlow);
-    frameMat.color.setHex(m.frame);
-    trimMat.color.setHex(m.aura);
-    trimMat.emissive.setHex(m.rim);
-    auraMat.color.setHex(m.aura);
-    rimLight.color.setHex(m.rim);
-    warmLight.color.setHex(m.warm);
+    skyUniforms.uTop.value.copy(m.cTop); skyUniforms.uMid.value.copy(m.cMid); skyUniforms.uBot.value.copy(m.cBot); skyUniforms.uGlow.value.copy(m.cGlow);
+    frameMat.color.setHex(m.frame); trimMat.color.setHex(m.aura); trimMat.emissive.setHex(m.rim); auraMat.color.setHex(m.aura);
+    rimLight.color.setHex(m.rim); warmLight.color.setHex(m.warm);
     boardMat.roughness = key === 'xmas' ? 0.12 : (key === 'minecraft' ? 0.85 : 0.2);
-    rebuildAmbient(key);
-    resetTexture(key);
+    rebuildAmbient(key); resetTexture(key);
   }
 
   function updateAmbient(dt) {
     for (const a of ambient) {
-      a.phase += dt * 1.5;
-      a.sprite.position.y += a.vy * dt;
-      a.sprite.position.x += Math.sin(a.phase) * 0.55 * dt;
+      a.phase += dt * 1.5; a.sprite.position.y += a.vy * dt; a.sprite.position.x += Math.sin(a.phase) * 0.55 * dt;
       if (a.snow && a.sprite.position.y < -0.5) a.sprite.position.y = 9.5;
       if (!a.snow && a.sprite.position.y > 9.5) a.sprite.position.y = -0.3;
     }
