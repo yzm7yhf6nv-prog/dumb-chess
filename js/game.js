@@ -48,11 +48,11 @@ const TUTORIAL_STEPS = [
   },
   {
     title: 'Масса и таран',
-    text: 'Ладья и ферзь сносят мелочь на скорости, оставляя трещины и осколки.'
+    text: 'Ладья и ферзь сносят мелочь на скорости, а пешка об тяжёлых разбивается сама.'
   },
   {
     title: 'Край доски — обрыв',
-    text: 'Выбивай фигуры за борт: на излёте они заваливаются и летят в пропасть.'
+    text: 'Выбивай фигуры за борт только на жёстком выносе: на излёте они летят в пропасть.'
   },
   {
     title: 'Король решает исход',
@@ -85,7 +85,7 @@ const _tmpRayHit = new THREE.Vector3();
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b1020);
 
-const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 260);
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 260);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
@@ -115,22 +115,22 @@ scene.environment = pmrem.fromScene(envScene, 0.04).texture;
 pmrem.dispose();
 
 scene.add(new THREE.HemisphereLight(0xf8fafc, 0x261b38, 1.15));
-const keyLight = new THREE.DirectionalLight(0xfff1dc, 2.25);
+const keyLight = new THREE.DirectionalLight(0xfff1dc, 2.3);
 keyLight.position.set(7, 17, 9);
 keyLight.castShadow = true;
 keyLight.shadow.mapSize.set(1024, 1024);
 scene.add(keyLight);
 
-const rimLight = new THREE.PointLight(0xf97316, 3.1, 48);
+const rimLight = new THREE.PointLight(0xf97316, 3.3, 48);
 rimLight.position.set(-8, 6, -7);
 scene.add(rimLight);
 
-const warmLight = new THREE.PointLight(0xfbbf24, 2.7, 48);
+const warmLight = new THREE.PointLight(0xfbbf24, 2.9, 48);
 warmLight.position.set(8, 6, 7);
 scene.add(warmLight);
 
-const impactLight = new THREE.PointLight(0xff9a2e, 0, 19);
-impactLight.position.set(0, 2.6, 0);
+const impactLight = new THREE.PointLight(0xff8c1a, 0, 22);
+impactLight.position.set(0, 2.8, 0);
 scene.add(impactLight);
 
 const fxTemp = createFxAudio(new THREE.Group(), impactLight);
@@ -188,7 +188,7 @@ let slowMoScale = 1;
 let cineFocusX = 0;
 let cineFocusZ = 0;
 let cineZoom = 0;
-let cineCamPos = new THREE.Vector3(0, 29, 22);
+let cineCamPos = new THREE.Vector3(0, 24, 18);
 let cineCamLook = new THREE.Vector3(0, 0.1, 0);
 let parallaxX = 0;
 let parallaxZ = 0;
@@ -301,11 +301,10 @@ function findPieceAtCell(gx, gz, excludePiece = null) {
 
 function addPiece(team, type, x, z, gx = 0, gz = 0) {
   const s = SPECS[type];
-  const baseMass = s.mass;
-  const weightMul = type === 'king' ? 1.35 : type === 'rook' ? 1.2 : type === 'pawn' ? 0.85 : 1.0;
-  const mass = baseMass * weightMul;
-  const maxHp = type === 'king' ? Math.round(s.hp * 1.45) : s.hp;
-  const dmgOut = type === 'pawn' ? s.dmgOut * 0.72 : type === 'king' ? s.dmgOut * 1.2 : s.dmgOut;
+  const weightMul = type === 'king' ? 1.65 : type === 'rook' ? 1.45 : type === 'queen' ? 1.3 : type === 'pawn' ? 0.68 : 1.0;
+  const mass = s.mass * weightMul;
+  const maxHp = type === 'king' ? Math.round(s.hp * 1.6) : type === 'pawn' ? Math.round(s.hp * 0.78) : s.hp;
+  const dmgOut = type === 'pawn' ? s.dmgOut * 0.55 : type === 'king' ? s.dmgOut * 1.35 : s.dmgOut;
 
   const b = buildPieceMesh(type, team, currentSkinKey);
   b.group.position.set(x, 0, z);
@@ -347,17 +346,17 @@ function updateUI() {
 
 function triggerCinemaImpact(x, z, heavy = false) {
   if (!cinemaMode) return;
-  cineFocusX = cineFocusX * 0.2 + x * 0.8;
-  cineFocusZ = cineFocusZ * 0.2 + z * 0.8;
-  cineZoom = Math.max(cineZoom, heavy ? 9.5 : 5.4);
-  slowMoTimer = Math.max(slowMoTimer, heavy ? 0.85 : 0.42);
-  slowMoScale = heavy ? 0.2 : 0.42;
-  impactLight.position.set(x, 2.6, z);
-  impactLight.intensity = heavy ? 14.0 : 8.5;
+  cineFocusX = cineFocusX * 0.15 + x * 0.85;
+  cineFocusZ = cineFocusZ * 0.15 + z * 0.85;
+  cineZoom = Math.max(cineZoom, heavy ? 11.5 : 7.2);
+  slowMoTimer = Math.max(slowMoTimer, heavy ? 0.95 : 0.48);
+  slowMoScale = heavy ? 0.18 : 0.36;
+  impactLight.position.set(x, 2.8, z);
+  impactLight.intensity = heavy ? 17.0 : 11.0;
 }
 
 function stampBoardThrottled(x, z, r, hole, skinKey, nowMs) {
-  if (nowMs - lastStampTime < 55) return;
+  if (nowMs - lastStampTime < 50) return;
   lastStampTime = nowMs;
   boardSys.stampCrackAndHole(x, z, r, hole, skinKey);
 }
@@ -367,14 +366,14 @@ function startEdgeFall(p, dirX, dirZ) {
   p.falling = true;
   p.isKnightJump = false;
   p.grabbed = false;
-  p.vy = -3.8;
-  p.vx = dirX * Math.max(3.6, Math.abs(p.vx) * 0.75);
-  p.vz = dirZ * Math.max(3.6, Math.abs(p.vz) * 0.75);
-  p.fallRotX = (dirZ >= 0 ? 1 : -1) * 6.8;
-  p.fallRotZ = (dirX >= 0 ? -1 : 1) * 6.8;
+  p.vy = -4.2;
+  p.vx = dirX * Math.max(4.0, Math.abs(p.vx) * 0.78);
+  p.vz = dirZ * Math.max(4.0, Math.abs(p.vz) * 0.78);
+  p.fallRotX = (dirZ >= 0 ? 1 : -1) * 7.5;
+  p.fallRotZ = (dirX >= 0 ? -1 : 1) * 7.5;
   triggerCinemaImpact(p.x, p.z, true);
-  fx.playSound('break', 0.85, p.mass, currentSkinKey);
-  fx.spawnSoftFX(p.x, p.z, 1.8, currentMapKey, currentSkinKey);
+  fx.playSound('break', 0.95, p.mass, currentSkinKey);
+  fx.spawnSoftFX(p.x, p.z, 2.0, currentMapKey, currentSkinKey);
   if (!multiMoveEnabled && controlMode !== 'free') {
     waitingTurn = true;
     turnTimer = Math.max(turnTimer, 0.35);
@@ -389,10 +388,10 @@ function applyDamageVisuals(p, nx, nz, heavy) {
     const m = makePieceMaterial(p.team, currentSkinKey, stage);
     for (const part of p.parts) part.material = m;
   }
-  if (p.parts.length > 1 && (heavy || stage >= 2) && Math.random() < (heavy ? 0.75 : 0.4)) {
+  if (p.parts.length > 1 && (heavy || stage >= 2) && Math.random() < (heavy ? 0.8 : 0.45)) {
     const part = p.parts.splice(Math.floor(Math.random() * p.parts.length), 1)[0];
     p.mesh.remove(part);
-    fx.spawnShard(p.x + nx * 0.25, part.position.y, p.z + nz * 0.25, p.team, nx, nz, 3, 1.8, currentSkinKey, part.geometry);
+    fx.spawnShard(p.x + nx * 0.25, part.position.y, p.z + nz * 0.25, p.team, nx, nz, 3, 1.9, currentSkinKey, part.geometry);
   }
   if (ratio < 0.99 && p.alive) {
     p.hpPivot.visible = showHpBars;
@@ -410,17 +409,17 @@ function shatterPiece(p, nx, nz) {
   if (comboPop) { comboPop.textContent = `x${combo}`; comboPop.style.opacity = combo > 1 ? '1' : '0'; }
   clearTimeout(comboTimeoutId);
   comboTimeoutId = setTimeout(() => { if (comboPop) comboPop.style.opacity = '0'; }, 900);
-  hitstop = Math.max(hitstop, p.type === 'king' ? 0.12 : 0.065);
-  boardDip = Math.max(boardDip, p.type === 'king' ? 0.45 : 0.26);
+  hitstop = Math.max(hitstop, p.type === 'king' ? 0.14 : 0.08);
+  boardDip = Math.max(boardDip, p.type === 'king' ? 0.5 : 0.3);
   triggerCinemaImpact(p.x, p.z, true);
   fx.playSound('break', 1.0, p.mass, currentSkinKey);
-  stampBoardThrottled(p.x, p.z, p.type === 'king' ? 1.25 : 0.95, true, currentSkinKey, performance.now());
-  fx.spawnSoftFX(p.x, p.z, p.type === 'king' ? 2.8 : 2.1, currentMapKey, currentSkinKey);
-  for (const part of p.parts) fx.spawnShard(p.x, part.position.y, p.z, p.team, nx, nz, 3, 1.9, currentSkinKey, part.geometry);
-  fx.spawnShard(p.x, 0.5, p.z, p.team, nx, nz, p.type === 'king' ? 20 : 14, 2.0, currentSkinKey);
-  camPushX += nx * 1.05;
-  camPushZ += nz * 1.05;
-  camShake = Math.max(camShake, 1.35);
+  stampBoardThrottled(p.x, p.z, p.type === 'king' ? 1.35 : 1.0, true, currentSkinKey, performance.now());
+  fx.spawnSoftFX(p.x, p.z, p.type === 'king' ? 3.0 : 2.2, currentMapKey, currentSkinKey);
+  for (const part of p.parts) fx.spawnShard(p.x, part.position.y, p.z, p.team, nx, nz, 3, 2.0, currentSkinKey, part.geometry);
+  fx.spawnShard(p.x, 0.5, p.z, p.team, nx, nz, p.type === 'king' ? 22 : 16, 2.1, currentSkinKey);
+  camPushX += nx * 1.25;
+  camPushZ += nz * 1.25;
+  camShake = Math.max(camShake, 1.55);
 }
 
 let activePiece = null;
@@ -841,13 +840,13 @@ function animate(now) {
     const k = Math.min(1, dt * activePiece.grip);
     activePiece.x += (activePiece.targetX - activePiece.x) * k;
     activePiece.z += (activePiece.targetZ - activePiece.z) * k;
-    activePiece.y += (0.85 - activePiece.y) * Math.min(1, dt * 11);
-    activePiece.tiltX += ((activePiece.targetZ - activePiece.z) * 0.28 - activePiece.tiltX) * Math.min(1, dt * 10);
-    activePiece.tiltZ += (-(activePiece.targetX - activePiece.x) * 0.28 - activePiece.tiltZ) * Math.min(1, dt * 10);
+    activePiece.y += (0.95 - activePiece.y) * Math.min(1, dt * 12);
+    activePiece.tiltX += ((activePiece.targetZ - activePiece.z) * 0.32 - activePiece.tiltX) * Math.min(1, dt * 11);
+    activePiece.tiltZ += (-(activePiece.targetX - activePiece.x) * 0.32 - activePiece.tiltZ) * Math.min(1, dt * 11);
     if (cinemaMode) {
-      cineFocusX += (activePiece.x - cineFocusX) * Math.min(1, rawDt * 6.5);
-      cineFocusZ += (activePiece.z - cineFocusZ) * Math.min(1, rawDt * 6.5);
-      cineZoom = Math.max(cineZoom, 5.2);
+      cineFocusX += (activePiece.x - cineFocusX) * Math.min(1, rawDt * 7.5);
+      cineFocusZ += (activePiece.z - cineFocusZ) * Math.min(1, rawDt * 7.5);
+      cineZoom = Math.max(cineZoom, 7.8);
     }
   }
 
@@ -878,9 +877,9 @@ function animate(now) {
       p.vx *= Math.pow(damp, subDt);
       p.vz *= Math.pow(damp, subDt);
 
-      // Падение за край — редкое: борта пружинят, вылет только при реально жёстком сносе
-      const fallSp = p.type === 'king' ? 14.5 : (9.2 + p.mass * 1.8);
-      const canFall = ruleMode !== 'chess' && (p.type !== 'king' || p.hp < p.maxHp * 0.35);
+      // Падение за край — только на жёстком выносе; король почти не вылетает
+      const fallSp = p.type === 'king' ? 18.0 : (11.5 + p.mass * 2.2);
+      const canFall = ruleMode !== 'chess' && (p.type !== 'king' || p.hp < p.maxHp * 0.25);
       if (p.x - p.r < -halfW - 0.14) {
         if (canFall && Math.abs(p.vx) > fallSp) startEdgeFall(p, -1, p.vz ? Math.sign(p.vz) : 0);
         else { p.x = -halfW + p.r; p.vx = Math.abs(p.vx) * Math.max(0.55, p.bounce); }
@@ -906,54 +905,60 @@ function animate(now) {
         const dx = b.x - a.x, dz = b.z - a.z, dist = Math.hypot(dx, dz), minD = a.r + b.r;
         if (dist > 0 && dist < minD) {
           const nx = dx / dist, nz = dz / dist, ov = minD - dist, tot = a.mass + b.mass;
-          if (!a.grabbed) { a.x -= nx * ov * (b.mass / tot) * 0.85; a.z -= nz * ov * (b.mass / tot) * 0.85; }
-          if (!b.grabbed) { b.x += nx * ov * (a.mass / tot) * 0.85; b.z += nz * ov * (a.mass / tot) * 0.85; }
+          const ratioAB = b.mass / a.mass;
+          const ratioBA = a.mass / b.mass;
+
+          // Лёгкая фигура не сдвигает тяжёлую с доски
+          const pushA = ratioAB < 0.65 ? ratioAB * 0.22 : Math.min(1.0, Math.pow(ratioAB, 1.1));
+          const pushB = ratioBA < 0.65 ? ratioBA * 0.22 : Math.min(1.0, Math.pow(ratioBA, 1.1));
+
+          if (!a.grabbed) { a.x -= nx * ov * (b.mass / tot) * pushA; a.z -= nz * ov * (b.mass / tot) * pushA; }
+          if (!b.grabbed) { b.x += nx * ov * (a.mass / tot) * pushB; b.z += nz * ov * (a.mass / tot) * pushB; }
+
           const vn = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
           if (vn < -0.7) {
             const relSp = Math.abs(vn);
-            const massRatioAB = Math.pow(b.mass / a.mass, 1.65);
-            const massRatioBA = Math.pow(a.mass / b.mass, 1.65);
             const imp = Math.min(
               24.0,
-              -(1 + Math.min(a.bounce, b.bounce) * 0.72) * vn / (1 / a.mass + 1 / b.mass) * mapCfg.scatterMul * 1.25
+              -(1 + Math.min(a.bounce, b.bounce) * 0.68) * vn / (1 / a.mass + 1 / b.mass) * mapCfg.scatterMul * 1.15
             );
-            const pushA = Math.min(1.0, Math.pow(b.mass / a.mass, 0.85));
-            const pushB = Math.min(1.0, Math.pow(a.mass / b.mass, 0.85));
             if (!a.grabbed) {
-              a.vx -= (imp / a.mass) * nx * 0.95 * pushA;
-              a.vz -= (imp / a.mass) * nz * 0.95 * pushA;
-              a.vTiltX -= nz * relSp * 0.34 * pushA;
-              a.vTiltZ += nx * relSp * 0.34 * pushA;
+              a.vx -= (imp / a.mass) * nx * 0.9 * pushA;
+              a.vz -= (imp / a.mass) * nz * 0.9 * pushA;
+              a.vTiltX -= nz * relSp * 0.35 * pushA;
+              a.vTiltZ += nx * relSp * 0.35 * pushA;
             }
             if (!b.grabbed) {
-              b.vx += (imp / b.mass) * nx * 0.95 * pushB;
-              b.vz += (imp / b.mass) * nz * 0.95 * pushB;
-              b.vTiltX += nz * relSp * 0.34 * pushB;
-              b.vTiltZ -= nx * relSp * 0.34 * pushB;
+              b.vx += (imp / b.mass) * nx * 0.9 * pushB;
+              b.vz += (imp / b.mass) * nz * 0.9 * pushB;
+              b.vTiltX += nz * relSp * 0.35 * pushB;
+              b.vTiltZ -= nx * relSp * 0.35 * pushB;
             }
             if (s === 0 && relSp > 1.8) {
               const mx = (a.x + b.x) * 0.5, mz = (a.z + b.z) * 0.5;
-              const heavy = relSp > 5.4;
-              fx.playSound('clack', Math.min(1, relSp / 9.5), (a.mass + b.mass) * 0.55, currentSkinKey);
-              fx.spawnShard(mx, 0.35, mz, relSp > 4.5 ? b.team : a.team, nx, nz, heavy ? 12 : 6, heavy ? 1.85 : 1.25, currentSkinKey);
-              fx.spawnSoftFX(mx, mz, heavy ? 1.55 : 0.9, currentMapKey, currentSkinKey);
-              stampBoardThrottled(mx, mz, heavy ? 0.85 : 0.48, heavy, currentSkinKey, performance.now());
+              const heavy = relSp > 5.0;
+              fx.playSound('clack', Math.min(1, relSp / 8.5), (a.mass + b.mass) * 0.6, currentSkinKey);
+              fx.spawnShard(mx, 0.35, mz, relSp > 4.2 ? b.team : a.team, nx, nz, heavy ? 14 : 7, heavy ? 2.0 : 1.35, currentSkinKey);
+              fx.spawnSoftFX(mx, mz, heavy ? 1.8 : 1.0, currentMapKey, currentSkinKey);
+              stampBoardThrottled(mx, mz, heavy ? 0.92 : 0.52, heavy, currentSkinKey, performance.now());
               if (heavy) {
-                hitstop = Math.max(hitstop, 0.06);
-                boardDip = Math.max(boardDip, 0.25);
-                camShake = Math.max(camShake, 0.92);
+                hitstop = Math.max(hitstop, 0.075);
+                boardDip = Math.max(boardDip, 0.28);
+                camShake = Math.max(camShake, 1.05);
                 triggerCinemaImpact(mx, mz, false);
               }
               if (a.team !== b.team) {
+                // Если лёгкая фигура бьёт тяжёлую — лёгкая рассыпается об неё сама
                 const calcDmg = (attacker, defender, ratio) => {
-                  const minSpeed = defender.type === 'king' ? 4.8 : 2.2;
+                  const minSpeed = defender.type === 'king' ? 5.2 : 2.0;
                   if (relSp < minSpeed) return 0;
-                  const raw = (relSp - minSpeed * 0.4) * 2.6 * ratio * attacker.dmgOut;
-                  const kingCap = defender.type === 'king' ? defender.maxHp * 0.28 : defender.maxHp * 0.85;
+                  const selfCrush = ratio < 0.58 ? 2.35 : 1.0;
+                  const raw = (relSp - minSpeed * 0.35) * 3.1 * Math.pow(ratio, 1.45) * attacker.dmgOut * selfCrush;
+                  const kingCap = defender.type === 'king' ? defender.maxHp * 0.25 : defender.maxHp * 0.95;
                   return Math.min(kingCap, raw);
                 };
-                const dmgToA = calcDmg(b, a, massRatioBA);
-                const dmgToB = calcDmg(a, b, massRatioAB);
+                const dmgToA = calcDmg(b, a, ratioBA);
+                const dmgToB = calcDmg(a, b, ratioAB);
                 if (dmgToA > 0) {
                   a.hp -= dmgToA;
                   applyDamageVisuals(a, -nx, -nz, heavy);
@@ -1092,22 +1097,22 @@ function animate(now) {
   const zoomEff = cinemaMode ? cineZoom : 0;
   const focusX = cinemaMode ? cineFocusX : 0;
   const focusZ = cinemaMode ? cineFocusZ : 0;
-  const baseDist = isPortrait ? 33.5 : 20.5;
-  const distCam = Math.max(12.5, baseDist - zoomEff);
+  const baseDist = isPortrait ? 24.5 : 17.5;
+  const distCam = Math.max(10.5, baseDist - zoomEff);
   const sideDir = onlineActive && myNetTeam === 1 ? -1 : 1;
 
-  const shakeX = (Math.random() - 0.5) * camShake * 0.65;
-  const shakeY = (Math.random() - 0.5) * camShake * 0.52;
+  const shakeX = (Math.random() - 0.5) * camShake * 0.75;
+  const shakeY = (Math.random() - 0.5) * camShake * 0.58;
 
   _tmpVecA.set(
-    focusX * 0.55 + camPushX * 0.4 + shakeX,
-    distCam * (isPortrait ? 1.12 : 0.94) + shakeY,
-    focusZ * 0.55 + distCam * 0.66 * sideDir + camPushZ * 0.4
+    focusX * 0.65 + camPushX * 0.45 + shakeX,
+    distCam * (isPortrait ? 1.04 : 0.88) + shakeY,
+    focusZ * 0.65 + distCam * 0.68 * sideDir + camPushZ * 0.45
   );
-  _tmpVecB.set(focusX * 0.75, 0.1, focusZ * 0.75);
+  _tmpVecB.set(focusX * 0.85, 0.25, focusZ * 0.85);
 
-  cineCamPos.lerp(_tmpVecA, 1 - Math.exp(-rawDt * 7.5));
-  cineCamLook.lerp(_tmpVecB, 1 - Math.exp(-rawDt * 9.0));
+  cineCamPos.lerp(_tmpVecA, 1 - Math.exp(-rawDt * 8.2));
+  cineCamLook.lerp(_tmpVecB, 1 - Math.exp(-rawDt * 9.8));
   camera.up.set(0, 1, 0);
   camera.position.copy(cineCamPos);
   camera.lookAt(cineCamLook);
