@@ -18,6 +18,13 @@ const btnSound = document.getElementById('btnSound');
 const btnToggleHp = document.getElementById('btnToggleHp');
 const btnToggleCinema = document.getElementById('btnToggleCinema');
 
+const tutHud = document.getElementById('tutorialHud');
+const tutStepEl = document.getElementById('tutStep');
+const tutTitleEl = document.getElementById('tutTitle');
+const tutTextEl = document.getElementById('tutText');
+const tutNextBtn = document.getElementById('tutNext');
+const tutSkipBtn = document.getElementById('tutSkip');
+
 let ruleMode = 'smash';
 let mapChoice = 'classic';
 let currentMapKey = 'classic';
@@ -77,6 +84,80 @@ let slowMoTimer = 0, slowMoScale = 1, cineFocusX = 0, cineFocusZ = 0, cineZoom =
 let gyroAsked = false, parallaxX = 0, parallaxZ = 0, targetParallaxX = 0, targetParallaxZ = 0;
 let selectedChessPiece = null;
 
+// Туториал / кат-сцена
+const TUT_STEPS = [
+  {
+    step: 'Обучение 1 / 4',
+    title: 'Твои фигуры (белые)',
+    text: 'Это твоя армия. Цель простая — выбить или разнести вражеского короля.',
+    cam: { pos: [3.8, 6.2, 8.8], look: [0, 0.5, 3.6] },
+    btn: 'Дальше'
+  },
+  {
+    step: 'Обучение 2 / 4',
+    title: 'Соперник (чёрные)',
+    text: 'Напротив стоит бот. Он тоже отвечает ударами — не зевай и бей сильнее.',
+    cam: { pos: [-4.2, 6.8, -1.6], look: [0, 0.6, -3.5] },
+    btn: 'Дальше'
+  },
+  {
+    step: 'Обучение 3 / 4',
+    title: 'Как бить (Натяг)',
+    text: 'Зажми любую белую фигуру, оттяни палец назад и отпусти — она полетит в соперника. Конь прыгает «Г», ладья — таранит.',
+    cam: { pos: [0.5, 8.4, 9.2], look: [0, 0.35, 1.4] },
+    btn: 'Дальше'
+  },
+  {
+    step: 'Обучение 4 / 4',
+    title: 'Погнали!',
+    text: 'Режимы, карты и «Обычные шахматы» всегда в кнопке «Меню» сверху. Жми «В бой» и делай первый удар.',
+    cam: null,
+    btn: 'В бой!'
+  }
+];
+let tutorialActive = false;
+let tutorialIdx = 0;
+let tutCamPos = new THREE.Vector3(0, 12, 10);
+let tutCamLook = new THREE.Vector3(0, 0.25, 0);
+
+function updateTutorialUI() {
+  const s = TUT_STEPS[tutorialIdx];
+  tutStepEl.textContent = s.step;
+  tutTitleEl.textContent = s.title;
+  tutTextEl.textContent = s.text;
+  tutNextBtn.textContent = s.btn;
+}
+
+function startTutorial() {
+  tutorialActive = true;
+  tutorialIdx = 0;
+  menuEl.classList.add('hidden');
+  document.body.classList.remove('menu-open');
+  initRound();
+  updateTutorialUI();
+  tutHud.classList.add('active');
+}
+
+function endTutorial() {
+  tutorialActive = false;
+  tutHud.classList.remove('active');
+}
+
+tutNextBtn.onclick = () => {
+  fx.ensureAudio();
+  if (tutorialIdx < TUT_STEPS.length - 1) {
+    tutorialIdx++;
+    updateTutorialUI();
+  } else {
+    endTutorial();
+  }
+};
+tutSkipBtn.onclick = () => {
+  fx.ensureAudio();
+  endTutorial();
+};
+window.addEventListener('start-tutorial', startTutorial);
+
 function isPvpFlatBoard() {
   return oppMode === 'pvp' && controlMode !== 'free';
 }
@@ -87,7 +168,7 @@ function isContrastMismatch() {
 }
 
 function triggerCinemaImpact(x, z, heavy = false) {
-  if (!cinemaMode) return;
+  if (!cinemaMode || tutorialActive) return;
   cineFocusX = x * 0.42;
   cineFocusZ = z * 0.42;
   cineZoom = Math.max(cineZoom, heavy ? 3.4 : 1.7);
@@ -148,7 +229,7 @@ function addPiece(team, type, x, z, gx = 0, gz = 0) {
   const s = SPECS[type], b = buildPieceMesh(type, team, currentSkinKey);
   b.group.position.set(x, 0, z); boardGroup.add(b.group);
   pieces.push({
-    team, type, gx, gz, mesh: b.group, parts: b.parts, scarMesh: b.scarMesh, hpPivot: b.hpPivot, fill: b.fill, fillMat: b.fillMat,
+    team, type, gx, gz, mesh: b.group, parts: b.parts, hpPivot: b.hpPivot, fill: b.fill, fillMat: b.fillMat,
     crackStage: 0, x, z, lastSkidX: x, lastSkidZ: z, targetX: x, targetZ: z, y: 0, vx: 0, vy: 0, vz: 0, rotY: 0, vRotY: 0,
     falling: false, fallRotX: 0, fallRotZ: 0, isKnightJump: false, jumpPhase: 0, jumpStartX: 0, jumpStartZ: 0, jumpEndX: 0, jumpEndZ: 0,
     tiltX: 0, tiltZ: 0, vTiltX: 0, vTiltZ: 0, r: s.r, mass: s.mass, hp: s.hp, maxHp: s.hp,
@@ -188,7 +269,6 @@ function applyDamageVisuals(p, nx, nz, heavy) {
     fx.spawnShard(p.x + nx * 0.25, part.position.y, p.z + nz * 0.25, p.team, nx, nz, 1, 1.15, currentSkinKey, part.geometry);
   }
   if (ratio < 0.99 && p.alive) {
-    p.scarMesh.visible = true; p.scarMesh.position.set(nx * 0.32, 0.55 + (1 - ratio) * 0.5, nz * 0.32); p.scarMesh.scale.setScalar(0.55 + (1 - ratio) * 0.85);
     p.hpPivot.visible = showHpBars;
     p.fill.scale.x = Math.max(0.02, ratio); p.fill.position.x = -(1 - ratio) * 0.49;
     p.fillMat.color.setHex(ratio > 0.5 ? 0x4ade80 : (ratio > 0.25 ? 0xfacc15 : 0xef4444));
@@ -204,7 +284,7 @@ function shatterPiece(p, nx, nz) {
   boardDip = Math.max(boardDip, p.type === 'king' ? 0.32 : 0.16);
   triggerCinemaImpact(p.x, p.z, true);
   fx.playSound('break', 1.0, p.mass, currentSkinKey);
-  boardSys.stampCrackAndHole(p.x, p.z, p.type === 'king' ? 1.35 : 0.9, true, currentSkinKey);
+  boardSys.stampCrackAndHole(p.x, p.z, p.type === 'king' ? 0.95 : 0.7, true, currentSkinKey);
   fx.spawnSoftFX(p.x, p.z, p.type === 'king' ? 2.1 : 1.45, currentMapKey, currentSkinKey);
   for (const part of p.parts) fx.spawnShard(p.x, part.position.y, p.z, p.team, nx, nz, 1, 1.25, currentSkinKey, part.geometry);
   fx.spawnShard(p.x, 0.4, p.z, p.team, nx, nz, p.type === 'king' ? 16 : 10, 1.25, currentSkinKey);
@@ -370,7 +450,7 @@ function computeKnightL(p, dx, dz, ratio) {
 
 renderer.domElement.addEventListener('pointerdown', (e) => {
   initGyroAlways(); fx.ensureAudio();
-  if (!menuEl.classList.contains('hidden') || gameOver) return;
+  if (!menuEl.classList.contains('hidden') || tutorialActive || gameOver) return;
   if (controlMode !== 'free' && ((oppMode === 'bot' && turn === 1) || waitingTurn)) return;
   const hit = rayToBoard(e.clientX, e.clientY); if (!hit) return;
 
@@ -465,8 +545,8 @@ btnSound.onclick = () => {
   if (!nextMuted) fx.playSound('clack', 0.5, 1.8, currentSkinKey);
 };
 document.getElementById('btnFlipBoard').onclick = () => { manualYaw += Math.PI; };
-document.getElementById('btnPlay').onclick = () => { fx.ensureAudio(); menuEl.classList.add('hidden'); document.body.classList.remove('menu-open'); initRound(); };
-document.getElementById('btnMenu').onclick = () => { menuEl.classList.remove('hidden'); document.body.classList.add('menu-open'); };
+document.getElementById('btnPlay').onclick = () => { fx.ensureAudio(); endTutorial(); menuEl.classList.add('hidden'); document.body.classList.remove('menu-open'); initRound(); };
+document.getElementById('btnMenu').onclick = () => { endTutorial(); menuEl.classList.remove('hidden'); document.body.classList.add('menu-open'); };
 document.getElementById('btnOverlayMenu').onclick = () => { overlay.style.display = 'none'; menuEl.classList.remove('hidden'); document.body.classList.add('menu-open'); };
 document.getElementById('btnReset').onclick = initRound; document.getElementById('btnAgain').onclick = initRound;
 document.getElementById('btnFs').onclick = async () => { document.body.classList.add('cinema'); try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); } catch (_) {} };
@@ -481,7 +561,7 @@ function animate(now) {
   if (slowMoTimer > 0) {
     slowMoTimer = Math.max(0, slowMoTimer - rawDt);
   }
-  const timeMul = (cinemaMode && slowMoTimer > 0) ? slowMoScale : 1;
+  const timeMul = (cinemaMode && slowMoTimer > 0 && !tutorialActive) ? slowMoScale : 1;
   const dt = rawDt * timeMul;
 
   sky.uniforms.uTime.value += rawDt;
@@ -489,11 +569,11 @@ function animate(now) {
   boardSys.updateAmbient(dt);
 
   const flatBoard = isPvpFlatBoard();
-  const targetX = flatBoard ? 0 : targetParallaxX;
-  const targetZ = flatBoard ? 0 : targetParallaxZ;
+  const targetX = (flatBoard || tutorialActive) ? 0 : targetParallaxX;
+  const targetZ = (flatBoard || tutorialActive) ? 0 : targetParallaxZ;
   parallaxX += (targetX - parallaxX) * Math.min(1, rawDt * 6);
   parallaxZ += (targetZ - parallaxZ) * Math.min(1, rawDt * 6);
-  boardGroup.position.y = flatBoard ? 0 : -boardDip;
+  boardGroup.position.y = (flatBoard || tutorialActive) ? 0 : -boardDip;
   boardGroup.rotation.set(parallaxZ, manualYaw, parallaxX);
 
   const contrastShiver = isContrastMismatch() ? Math.sin(now * 0.045) * 0.035 : 0;
@@ -506,7 +586,7 @@ function animate(now) {
     p.jumpPhase += dt * 1.55; const t = Math.min(1, p.jumpPhase);
     p.x = p.jumpStartX + (p.jumpEndX - p.jumpStartX) * t; p.z = p.jumpStartZ + (p.jumpEndZ - p.jumpStartZ) * t; p.y = Math.sin(t * Math.PI) * 3.4;
     if (Math.random() < 0.75) fx.spawnTrail(p.x, p.y, p.z, 0.9, currentMapKey, currentSkinKey);
-    if (t >= 1) { p.isKnightJump = false; p.y = 0; fx.spawnSoftFX(p.x, p.z, 1.55, currentMapKey, currentSkinKey); boardSys.stampCrackAndHole(p.x, p.z, 0.75, true, currentSkinKey); fx.playSound('break', 0.85, p.mass, currentSkinKey); triggerCinemaImpact(p.x, p.z, false); }
+    if (t >= 1) { p.isKnightJump = false; p.y = 0; fx.spawnSoftFX(p.x, p.z, 1.55, currentMapKey, currentSkinKey); boardSys.stampCrackAndHole(p.x, p.z, 0.65, true, currentSkinKey); fx.playSound('break', 0.85, p.mass, currentSkinKey); triggerCinemaImpact(p.x, p.z, false); }
   }
 
   const { halfW, halfD, cols, rows } = boardSys.getMetrics();
@@ -545,7 +625,7 @@ function animate(now) {
               if (heavy) triggerCinemaImpact(cx, cz, false);
               fx.spawnSoftFX(cx, cz, Math.min(1.6, Math.abs(vn) / 8), currentMapKey, currentSkinKey);
               fx.spawnShard(cx, 0.3, cz, a.team, nx, nz, heavy ? 6 : 3, heavy ? 1.1 : 0.8, currentSkinKey);
-              if (heavy) boardSys.stampCrackAndHole(cx, cz, 0.82, true, currentSkinKey);
+              if (heavy) boardSys.stampCrackAndHole(cx, cz, 0.65, true, currentSkinKey);
               fx.playSound('clack', Math.min(1, Math.abs(vn) / 10.5), Math.max(a.mass, b.mass), currentSkinKey);
               camShake = Math.max(camShake, Math.min(0.6, Math.abs(vn) / 19));
               if (a.team !== b.team) {
@@ -579,12 +659,12 @@ function animate(now) {
   fx.updateScrapeSound(speedSum);
   fx.updateFx(dt, currentSkinKey);
 
-  if (!gameOver && menuEl.classList.contains('hidden')) {
+  if (!gameOver && !tutorialActive && menuEl.classList.contains('hidden')) {
     const k0 = pieces.some(p => p.alive && p.team === 0 && p.type === 'king'), k1 = pieces.some(p => p.alive && p.team === 1 && p.type === 'king');
     if (!k0 || !k1) { gameOver = true; if (!k1) { score[0]++; winText.textContent = 'Белые победили!'; } else { score[1]++; winText.textContent = oppMode === 'bot' ? 'Бот победил!' : 'Чёрные победили!'; } updateUI(); overlay.style.display = 'flex'; }
   }
   const anyFalling = pieces.some(p => p.falling);
-  if (controlMode !== 'free' && waitingTurn && !gameOver && !anyFalling && !activePiece) {
+  if (controlMode !== 'free' && !tutorialActive && waitingTurn && !gameOver && !anyFalling && !activePiece) {
     turnTimer += dt;
     if (moving === 0 || turnTimer > 2.2) {
       waitingTurn = false;
@@ -593,7 +673,7 @@ function animate(now) {
       if (oppMode === 'bot' && turn === 1) botTimer = 0.45;
     }
   }
-  if (controlMode !== 'free' && oppMode === 'bot' && turn === 1 && !gameOver && !waitingTurn && !anyFalling) {
+  if (controlMode !== 'free' && !tutorialActive && oppMode === 'bot' && turn === 1 && !gameOver && !waitingTurn && !anyFalling) {
     botTimer -= dt;
     if (botTimer <= 0) {
       const bots = pieces.filter(p => p.alive && !p.falling && p.team === 1), users = pieces.filter(p => p.alive && !p.falling && p.team === 0);
@@ -613,31 +693,47 @@ function animate(now) {
     }
   }
 
-  let targetZoom = 0, targetLookX = 0, targetLookZ = 0.25;
-  if (cinemaMode && !flatBoard) {
-    if (activePiece && activePiece.alive) {
-      targetZoom = 2.6;
-      targetLookX = activePiece.x * 0.36;
-      targetLookZ = activePiece.z * 0.36;
-    } else if (slowMoTimer > 0) {
-      targetZoom = cineZoom;
-      targetLookX = cineFocusX;
-      targetLookZ = cineFocusZ;
+  // Камера: кат-сцена туториала или игровой режим
+  if (tutorialActive && TUT_STEPS[tutorialIdx]?.cam) {
+    const c = TUT_STEPS[tutorialIdx].cam;
+    const driftX = Math.sin(now * 0.00055) * 0.85;
+    const targetPos = new THREE.Vector3(c.pos[0] + driftX, c.pos[1], c.pos[2]);
+    const targetLook = new THREE.Vector3(c.look[0], c.look[1], c.look[2]);
+    tutCamPos.lerp(targetPos, Math.min(1, rawDt * 2.8));
+    tutCamLook.lerp(targetLook, Math.min(1, rawDt * 2.8));
+    camera.position.copy(tutCamPos);
+    camera.lookAt(tutCamLook);
+  } else {
+    let targetZoom = 0, targetLookX = 0, targetLookZ = 0.25;
+    if (cinemaMode && !flatBoard) {
+      if (activePiece && activePiece.alive) {
+        targetZoom = 2.6;
+        targetLookX = activePiece.x * 0.36;
+        targetLookZ = activePiece.z * 0.36;
+      } else if (slowMoTimer > 0) {
+        targetZoom = cineZoom;
+        targetLookX = cineFocusX;
+        targetLookZ = cineFocusZ;
+      }
     }
-  }
-  cineZoom += (targetZoom - cineZoom) * Math.min(1, rawDt * 4.2);
-  cineLookX += (targetLookX - cineLookX) * Math.min(1, rawDt * 4.2);
-  cineLookZ += (targetLookZ - cineLookZ) * Math.min(1, rawDt * 4.2);
-  if (slowMoTimer <= 0) cineZoom *= Math.pow(0.18, rawDt);
+    cineZoom += (targetZoom - cineZoom) * Math.min(1, rawDt * 4.2);
+    cineLookX += (targetLookX - cineLookX) * Math.min(1, rawDt * 4.2);
+    cineLookZ += (targetLookZ - cineLookZ) * Math.min(1, rawDt * 4.2);
+    if (slowMoTimer <= 0) cineZoom *= Math.pow(0.18, rawDt);
 
-  camShake *= Math.pow(0.04, rawDt); camPushX *= Math.pow(0.02, rawDt); camPushZ *= Math.pow(0.02, rawDt);
-  const aspect = window.innerWidth / window.innerHeight, distCam = (aspect < 0.72 ? 19.6 : 15.6) - cineZoom;
-  camera.position.set(
-    camPushX + cineLookX * 0.45 + (Math.random() - 0.5) * camShake,
-    distCam * 0.88 + (Math.random() - 0.5) * camShake,
-    distCam * 0.56 + camPushZ + cineLookZ * 0.35
-  );
-  camera.lookAt(cineLookX, 0.25, cineLookZ); renderer.render(scene, camera);
+    camShake *= Math.pow(0.04, rawDt); camPushX *= Math.pow(0.02, rawDt); camPushZ *= Math.pow(0.02, rawDt);
+    const aspect = window.innerWidth / window.innerHeight, distCam = (aspect < 0.72 ? 19.6 : 15.6) - cineZoom;
+    camera.position.set(
+      camPushX + cineLookX * 0.45 + (Math.random() - 0.5) * camShake,
+      distCam * 0.88 + (Math.random() - 0.5) * camShake,
+      distCam * 0.56 + camPushZ + cineLookZ * 0.35
+    );
+    camera.lookAt(cineLookX, 0.25, cineLookZ);
+    tutCamPos.copy(camera.position);
+    tutCamLook.set(cineLookX, 0.25, cineLookZ);
+  }
+
+  renderer.render(scene, camera);
 }
 
 window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
