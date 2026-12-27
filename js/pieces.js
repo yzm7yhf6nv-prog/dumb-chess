@@ -36,8 +36,8 @@ export function getCrackTexture(skinKey, team, stage) {
   ctx.fillRect(0, 0, 256, 256);
 
   if (skinKey === 'voxel') {
-    ctx.strokeStyle = 'rgba(0,0,0,0.42)';
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(0,0,0,0.28)';
+    ctx.lineWidth = 3;
     for (let i = 0; i <= 256; i += 32) {
       ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 256); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(256, i); ctx.stroke();
@@ -45,15 +45,17 @@ export function getCrackTexture(skinKey, team, stage) {
   }
 
   if (stage > 0) {
-    ctx.strokeStyle = skinKey === 'ice' ? 'rgba(255,255,255,0.96)' : (skinKey === 'ash' ? 'rgba(254,215,170,0.98)' : (team === 0 ? 'rgba(38,20,12,0.96)' : 'rgba(251,113,133,0.96)'));
-    ctx.lineWidth = 2.2 + stage * 1.2;
-    for (let i = 0; i < stage * 14; i++) {
+    ctx.strokeStyle = skinKey === 'ice'
+      ? 'rgba(255,255,255,0.62)'
+      : (skinKey === 'ash' ? 'rgba(254,215,170,0.7)' : (team === 0 ? 'rgba(90,70,58,0.42)' : 'rgba(248,113,113,0.45)'));
+    ctx.lineWidth = 1.4 + stage * 0.65;
+    for (let i = 0; i < stage * 5; i++) {
       let x = ((i * 73 + 29) % 228) + 14;
       let y = ((i * 119 + 41) % 228) + 14;
       ctx.beginPath(); ctx.moveTo(x, y);
-      for (let s = 0; s < 5 + stage; s++) {
-        x += Math.sin(i * 17 + s * 5) * 18;
-        y += Math.cos(i * 13 + s * 7) * 20;
+      for (let s = 0; s < 3 + stage; s++) {
+        x += Math.sin(i * 17 + s * 5) * 14;
+        y += Math.cos(i * 13 + s * 7) * 14;
         ctx.lineTo(x, y);
       }
       ctx.stroke();
@@ -70,7 +72,7 @@ export function makePieceMaterial(team, skinKey, stage = 0) {
   const map = getCrackTexture(skinKey, team, stage);
   if (skinKey === 'ice') return new THREE.MeshPhysicalMaterial({ map, roughness: 0.07, metalness: 0.08, clearcoat: 1.0, clearcoatRoughness: 0.04, transparent: true, opacity: 0.92, envMapIntensity: 1.65 });
   if (skinKey === 'chrome') return new THREE.MeshStandardMaterial({ map, roughness: 0.12, metalness: 0.96, envMapIntensity: 1.85 });
-  if (skinKey === 'ash') return new THREE.MeshStandardMaterial({ map, roughness: 0.58, metalness: 0.3, emissive: 0xea580c, emissiveIntensity: 0.52 + stage * 0.22 });
+  if (skinKey === 'ash') return new THREE.MeshStandardMaterial({ map, roughness: 0.58, metalness: 0.3, emissive: 0xea580c, emissiveIntensity: 0.52 + stage * 0.18 });
   if (skinKey === 'voxel') return new THREE.MeshStandardMaterial({ map, roughness: 0.86, metalness: 0.08, envMapIntensity: 1.0 });
   return new THREE.MeshPhysicalMaterial({ map, roughness: 0.22, metalness: 0.2, clearcoat: 0.35, envMapIntensity: 1.4 });
 }
@@ -121,9 +123,6 @@ export function buildPieceMesh(type, team, skinKey) {
     addPart(new THREE.BoxGeometry(0.38, 0.14, 0.14), 0, 1.94, 0, 0, 0, 0, true, accentMat);
   }
 
-  const scarMesh = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.34, 0.34), new THREE.MeshBasicMaterial({ color: 0x09080c }));
-  scarMesh.position.set(0.28, 0.72, 0.18); scarMesh.scale.setScalar(0.01); scarMesh.visible = false; group.add(scarMesh);
-
   const hpPivot = new THREE.Group(); hpPivot.position.set(0, 2.38, 0);
   const border = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.19), new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide }));
   border.position.z = -0.01;
@@ -132,5 +131,5 @@ export function buildPieceMesh(type, team, skinKey) {
   const fill = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 0.09), fillMat);
   fill.position.z = 0.01; hpPivot.add(border, frame, fill); hpPivot.visible = false; group.add(hpPivot);
 
-  return { group, mat, parts, scarMesh, hpPivot, fill, fillMat };
+  return { group, mat, parts, hpPivot, fill, fillMat };
 }
