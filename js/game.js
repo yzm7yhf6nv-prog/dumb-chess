@@ -200,9 +200,8 @@ function readTeamCounts(prefix) {
     pawns: readCnt(prefix + 'Pawn', 8)
   };
 }
-// Король всегда присутствует, чтобы раунд не завершался мгновенно при кастомном составе
 function buildArmyList(counts) {
-  const list = [
+  return [
     'king',
     ...Array(counts.rooks).fill('rook'),
     ...Array(counts.knights).fill('knight'),
@@ -210,7 +209,6 @@ function buildArmyList(counts) {
     ...Array(counts.queens).fill('queen'),
     ...Array(counts.pawns).fill('pawn')
   ];
-  return list;
 }
 
 function addPiece(team, type, x, z, gx = 0, gz = 0) {
@@ -219,6 +217,24 @@ function addPiece(team, type, x, z, gx = 0, gz = 0) {
   pieces.push({ team, type, gx, gz, mesh: b.group, parts: b.parts, hpPivot: b.hpPivot, fill: b.fill, fillMat: b.fillMat, crackStage: 0, x, z, lastSkidX: x, lastSkidZ: z, targetX: x, targetZ: z, y: 0, vx: 0, vy: 0, vz: 0, rotY: 0, vRotY: 0, falling: false, fallRotX: 0, fallRotZ: 0, isKnightJump: false, jumpPhase: 0, jumpStartX: 0, jumpStartZ: 0, jumpEndX: 0, jumpEndZ: 0, tiltX: 0, tiltZ: 0, vTiltX: 0, vTiltZ: 0, r: s.r, mass: s.mass, hp: s.hp, maxHp: s.hp, bounce: s.bounce, grip: s.grip, maxThrow: s.maxThrow, dmgOut: s.dmgOut, damp: s.damp, speed: s.speed, alive: true, grabbed: false });
 }
 function gridToWorld(gx, gz) { const { boardW, boardD, halfW, halfD, cols, rows } = boardSys.getMetrics(); return { x: -halfW + (gx + 0.5) * (boardW / cols), z: -halfD + (gz + 0.5) * (boardD / rows) }; }
+function syncPieceGridCoords(p) {
+  const { boardW, boardD, halfW, halfD, cols, rows } = boardSys.getMetrics();
+  p.gx = Math.max(0, Math.min(cols - 1, Math.floor((p.x + halfW) / (boardW / cols))));
+  p.gz = Math.max(0, Math.min(rows - 1, Math.floor((p.z + halfD) / (boardD / rows))));
+}
+function findPieceAtCell(gx, gz, excludePiece = null) {
+  const cell = gridToWorld(gx, gz);
+  const { boardW, boardD, cols, rows } = boardSys.getMetrics();
+  const cellR = Math.max(boardW / cols, boardD / rows) * 0.65;
+  let best = null, bestD = cellR;
+  for (const o of pieces) {
+    if (!o.alive || o.falling || o === excludePiece) continue;
+    const d = Math.hypot(o.x - cell.x, o.z - cell.z);
+    if (d < bestD) { best = o; bestD = d; }
+  }
+  return best || pieces.find(o => o.alive && !o.falling && o !== excludePiece && o.gx === gx && o.gz === gz) || null;
+}
+
 function syncToggles() {
   for (const p of pieces) if (p.alive) p.hpPivot.visible = showHpBars && p.hp < p.maxHp;
   if (btnToggleHp) { btnToggleHp.textContent = showHpBars ? 'Полоски HP: ВКЛ' : 'Полоски HP: ВЫКЛ'; btnToggleHp.classList.toggle('active', showHpBars); }
@@ -251,9 +267,7 @@ function shatterPiece(p, nx, nz) {
   fx.spawnSoftFX(p.x, p.z, p.type === 'king' ? 2.2 : 1.55, currentMapKey, currentSkinKey);
   for (const part of p.parts) fx.spawnShard(p.x, part.position.y, p.z, p.team, nx, nz, 1, 1.35, currentSkinKey, part.geometry);
   fx.spawnShard(p.x, 0.4, p.z, p.team, nx, nz, p.type === 'king' ? 18 : 12, 1.3, currentSkinKey);
-  if (!flatBoard) {
-    camPushX += nx * 0.65; camPushZ += nz * 0.65; camShake = Math.max(camShake, 0.78);
-  }
+  if (!flatBoard) { camPushX += nx * 0.65; camPushZ += nz * 0.65; camShake = Math.max(camShake, 0.78); }
 }
 
 function updateUI() {
@@ -312,10 +326,14 @@ function resetMenuToDefault() {
 function isChessMoveLegal(p, gx, gz) {
   const { cols, rows } = boardSys.getMetrics();
   if (gx < 0 || gx >= cols || gz < 0 || gz >= rows || (gx === p.gx && gz === p.gz)) return false;
-  const occ = pieces.find(o => o.alive && !o.falling && o.gx === gx && o.gz === gz);
+  const occ = findPieceAtCell(gx, gz, p);
   if (occ && occ.team === p.team) return false;
   const dx = gx - p.gx, dz = gz - p.gz, adx = Math.abs(dx), adz = Math.abs(dz);
-  if (p.type === 'pawn') { const dir = p.team === 0 ? -1 : 1, startRow = p.team === 0 ? rows - 2 : 1; return (dx === 0 && dz === dir && !occ) || (dx === 0 && p.gz === startRow && dz === dir * 2 && !occ) || (adx === 1 && dz === dir && occ); }
+  if (p.type === 'pawn') {
+    const dir = p.team === 0 ? -1 : 1, startRow = p.team === 0 ? rows - 2 : 1;
+    if (occ && occ.team !== p.team) return adx <= 1 && (dz === dir || dz === 0);
+    return (dx === 0 && dz === dir) || (dx === 0 && p.gz === startRow && dz === dir * 2);
+  }
   if (p.type === 'knight') return (adx === 1 && adz === 2) || (adx === 2 && adz === 1);
   if (p.type === 'king') return adx <= 1 && adz <= 1;
   if (p.type === 'rook') return dx === 0 || dz === 0;
@@ -332,14 +350,15 @@ function promotePawnIfNeeded(p) {
   fx.spawnSoftFX(p.x, p.z, 1.9, currentMapKey, currentSkinKey); fx.playSound('break', 0.75, p.mass, currentSkinKey);
 }
 function executeChessMove(p, gx, gz, fromRemote = false) {
+  syncPieceGridCoords(p);
   const fromGx = p.gx, fromGz = p.gz;
-  const target = pieces.find(o => o.alive && !o.falling && o.gx === gx && o.gz === gz);
+  const target = findPieceAtCell(gx, gz, p);
   const pos = gridToWorld(gx, gz), dx = pos.x - p.x, dz = pos.z - p.z, dist = Math.hypot(dx, dz) || 1, nx = dx / dist, nz = dz / dist;
   p.gx = gx; p.gz = gz;
   const ramBoost = p.type === 'rook' ? 14.5 : (p.type === 'queen' ? 12.2 : 8.8);
   p.vx = nx * Math.min(26, dist * 2.3 + ramBoost); p.vz = nz * Math.min(26, dist * 2.3 + ramBoost);
   p.vRotY += (Math.random() - 0.5) * (p.type === 'rook' ? 15 : 9); p.vTiltX += nz * (p.type === 'rook' ? 4.6 : 2.5); p.vTiltZ -= nx * (p.type === 'rook' ? 4.6 : 2.5);
-  if (target) {
+  if (target && target.team !== p.team) {
     hitstop = Math.max(hitstop, p.type === 'rook' ? 0.08 : 0.048);
     if (!isTopFlatBoard()) boardDip = Math.max(boardDip, p.type === 'rook' ? 0.28 : 0.16);
     triggerCinemaImpact(pos.x, pos.z, p.type === 'rook' || target.type === 'king');
@@ -380,9 +399,19 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   if (ruleMode === 'chess') {
     const gx = Math.max(0, Math.min(cols - 1, Math.floor((hit.x + halfW) / (boardW / cols))));
     const gz = Math.max(0, Math.min(rows - 1, Math.floor((hit.z + halfD) / (boardD / rows))));
-    if (selectedChessPiece && isChessMoveLegal(selectedChessPiece, gx, gz)) { executeChessMove(selectedChessPiece, gx, gz); selectedChessPiece = null; selectRing.visible = false; skillBadge.style.opacity = '0'; return; }
+    for (const p of pieces) if (p.alive && !p.falling) syncPieceGridCoords(p);
     const own = pieces.find(p => p.alive && !p.falling && canControlTeam(p.team) && p.gx === gx && p.gz === gz);
-    if (own) { selectedChessPiece = own; selectRing.visible = true; selectRing.position.set(own.x, 0.08, own.z); skillBadge.textContent = SPECS[own.type].name + ' · выбери клетку'; skillBadge.style.opacity = '1'; }
+    if (own && own !== selectedChessPiece) {
+      selectedChessPiece = own; selectRing.visible = true; selectRing.position.set(own.x, 0.08, own.z);
+      skillBadge.textContent = SPECS[own.type].name + ' · выбери клетку'; skillBadge.style.opacity = '1';
+      return;
+    }
+    if (selectedChessPiece && isChessMoveLegal(selectedChessPiece, gx, gz)) {
+      executeChessMove(selectedChessPiece, gx, gz);
+      selectedChessPiece = null; selectRing.visible = false; skillBadge.style.opacity = '0';
+      return;
+    }
+    selectedChessPiece = null; selectRing.visible = false; skillBadge.style.opacity = '0';
     return;
   }
   let best = null, bestD = 1.65;
@@ -473,7 +502,7 @@ document.getElementById('btnMenuFs').onclick = async () => { menuEl.classList.ad
 btnSound.onclick = () => { const nextMuted = !fx.isMuted(); fx.setMuted(nextMuted); btnSound.textContent = nextMuted ? '🔇' : '🔊'; btnSound.classList.toggle('active', !nextMuted); if (!nextMuted) fx.playSound('clack', 0.5, 1.8, currentSkinKey); };
 document.getElementById('btnFlipBoard').onclick = () => { manualYaw = (manualYaw + Math.PI) % (Math.PI * 2); };
 document.getElementById('btnPlay').onclick = () => { fx.ensureAudio(); endTutorial(); menuEl.classList.add('hidden'); document.body.classList.remove('menu-open'); initRound(); };
-document.getElementById('btnMenu').onclick = () => { endTutorial(); overlay.style.display = 'none'; menuEl.classList.remove('hidden'); document.body.classList.add('menu-open'); };
+document.getElementById('btnMenu').onclick = () => { endTutorial(); overlay.style.display = 'none'; gameOver = false; menuEl.classList.remove('hidden'); document.body.classList.add('menu-open'); };
 document.getElementById('btnOverlayMenu').onclick = () => { overlay.style.display = 'none'; gameOver = false; menuEl.classList.remove('hidden'); document.body.classList.add('menu-open'); };
 document.getElementById('btnReset').onclick = () => { overlay.style.display = 'none'; initRound(); };
 document.getElementById('btnAgain').onclick = () => { overlay.style.display = 'none'; initRound(); };
@@ -597,6 +626,7 @@ function animate(now) {
       if (bots.length && users.length) {
         const s = bots[Math.floor(Math.random() * bots.length)];
         if (ruleMode === 'chess') {
+          for (const p of pieces) if (p.alive && !p.falling) syncPieceGridCoords(p);
           const candidates = []; for (let gx = 0; gx < cols; gx++) for (let gz = 0; gz < rows; gz++) if (isChessMoveLegal(s, gx, gz)) candidates.push([gx, gz]);
           if (candidates.length) { const [gx, gz] = candidates[Math.floor(Math.random() * candidates.length)]; executeChessMove(s, gx, gz); }
           else { waitingTurn = false; turn = 0; updateUI(); }
