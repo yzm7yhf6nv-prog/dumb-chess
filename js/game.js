@@ -30,10 +30,10 @@ const netRoomInput = $('netRoom');
 const netStatusEl = $('netStatus');
 
 const DIFFICULTIES = {
-  easy: { powerMul: 0.68, jitter: 2.0, thinkDelay: 0.65, aimKingChance: 0.2, chessRandom: 0.65 },
-  normal: { powerMul: 0.92, jitter: 1.0, thinkDelay: 0.4, aimKingChance: 0.52, chessRandom: 0.3 },
-  hard: { powerMul: 1.12, jitter: 0.35, thinkDelay: 0.22, aimKingChance: 0.85, chessRandom: 0.1 },
-  nightmare: { powerMul: 1.28, jitter: 0.12, thinkDelay: 0.14, aimKingChance: 0.98, chessRandom: 0.02 }
+  easy: { powerMul: 0.72, jitter: 1.9, thinkDelay: 0.65, aimKingChance: 0.25 },
+  normal: { powerMul: 0.98, jitter: 0.95, thinkDelay: 0.38, aimKingChance: 0.58 },
+  hard: { powerMul: 1.18, jitter: 0.35, thinkDelay: 0.22, aimKingChance: 0.85 },
+  nightmare: { powerMul: 1.35, jitter: 0.12, thinkDelay: 0.14, aimKingChance: 0.98 }
 };
 
 let ruleMode = 'smash';
@@ -65,7 +65,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.25;
+renderer.toneMappingExposure = 1.05;
 document.body.appendChild(renderer.domElement);
 
 const sky = createSkyDome();
@@ -87,8 +87,8 @@ envScene.add(envLight);
 scene.environment = pmrem.fromScene(envScene, 0.04).texture;
 pmrem.dispose();
 
-scene.add(new THREE.HemisphereLight(0xf8fafc, 0x261b38, 1.2));
-const keyLight = new THREE.DirectionalLight(0xfff1dc, 2.3);
+scene.add(new THREE.HemisphereLight(0xf8fafc, 0x261b38, 1.15));
+const keyLight = new THREE.DirectionalLight(0xfff1dc, 2.2);
 keyLight.position.set(7, 17, 9);
 keyLight.castShadow = true;
 keyLight.shadow.mapSize.set(1024, 1024);
@@ -102,7 +102,7 @@ const warmLight = new THREE.PointLight(0xfbbf24, 2.5, 46);
 warmLight.position.set(8, 6, 7);
 scene.add(warmLight);
 
-const impactLight = new THREE.PointLight(0xf59e0b, 0, 10);
+const impactLight = new THREE.PointLight(0xf59e0b, 0, 12);
 impactLight.position.set(0, 2, 0);
 scene.add(impactLight);
 
@@ -161,10 +161,8 @@ let slowMoScale = 1;
 let cineFocusX = 0;
 let cineFocusZ = 0;
 let cineZoom = 0;
-let cineLookX = 0;
-let cineLookZ = 0;
-let cineCamPos = new THREE.Vector3(0, 14, 13);
-let cineCamLook = new THREE.Vector3(0, 0.25, 0);
+let cineCamPos = new THREE.Vector3(0, 23, 18);
+let cineCamLook = new THREE.Vector3(0, 0.15, 0);
 let parallaxX = 0;
 let parallaxZ = 0;
 let targetParallaxX = 0;
@@ -296,15 +294,15 @@ function updateUI() {
 
 function triggerCinemaImpact(x, z, heavy = false) {
   if (!cinemaMode) return;
-  cineFocusX = cineFocusX * 0.45 + x * 0.35;
-  cineFocusZ = cineFocusZ * 0.45 + z * 0.35;
-  cineZoom = Math.max(cineZoom, heavy ? 2.4 : 1.4);
-  slowMoTimer = Math.max(slowMoTimer, heavy ? 0.45 : 0.2);
-  slowMoScale = heavy ? 0.42 : 0.62;
+  cineFocusX = cineFocusX * 0.35 + x * 0.65;
+  cineFocusZ = cineFocusZ * 0.35 + z * 0.65;
+  cineZoom = Math.max(cineZoom, heavy ? 4.4 : 2.3);
+  slowMoTimer = Math.max(slowMoTimer, heavy ? 0.55 : 0.28);
+  slowMoScale = heavy ? 0.34 : 0.56;
 }
 
 function stampBoardThrottled(x, z, r, hole, skinKey, nowMs) {
-  if (nowMs - lastStampTime < 90) return;
+  if (nowMs - lastStampTime < 80) return;
   lastStampTime = nowMs;
   boardSys.stampCrackAndHole(x, z, r, hole, skinKey);
 }
@@ -314,12 +312,13 @@ function startEdgeFall(p, dirX, dirZ) {
   p.falling = true;
   p.isKnightJump = false;
   p.grabbed = false;
-  p.vy = -3.4;
-  p.vx = dirX * Math.max(2.6, Math.abs(p.vx) * 0.65);
-  p.vz = dirZ * Math.max(2.6, Math.abs(p.vz) * 0.65);
-  p.fallRotX = (dirZ >= 0 ? 1 : -1) * 4.8;
-  p.fallRotZ = (dirX >= 0 ? -1 : 1) * 4.8;
-  fx.playSound('clack', 0.45, p.mass, currentSkinKey);
+  p.vy = -3.6;
+  p.vx = dirX * Math.max(3.0, Math.abs(p.vx) * 0.72);
+  p.vz = dirZ * Math.max(3.0, Math.abs(p.vz) * 0.72);
+  p.fallRotX = (dirZ >= 0 ? 1 : -1) * 5.2;
+  p.fallRotZ = (dirX >= 0 ? -1 : 1) * 5.2;
+  triggerCinemaImpact(p.x, p.z, true);
+  fx.playSound('clack', 0.55, p.mass, currentSkinKey);
   if (!multiMoveEnabled && controlMode !== 'free') {
     waitingTurn = true;
     turnTimer = Math.max(turnTimer, 0.35);
@@ -334,10 +333,10 @@ function applyDamageVisuals(p, nx, nz, heavy) {
     const m = makePieceMaterial(p.team, currentSkinKey, stage);
     for (const part of p.parts) part.material = m;
   }
-  if (p.parts.length > 1 && (heavy || stage >= 2) && Math.random() < (heavy ? 0.5 : 0.25)) {
+  if (p.parts.length > 1 && (heavy || stage >= 2) && Math.random() < (heavy ? 0.65 : 0.3)) {
     const part = p.parts.splice(Math.floor(Math.random() * p.parts.length), 1)[0];
     p.mesh.remove(part);
-    fx.spawnShard(p.x + nx * 0.25, part.position.y, p.z + nz * 0.25, p.team, nx, nz, 1, 1.35, currentSkinKey, part.geometry);
+    fx.spawnShard(p.x + nx * 0.25, part.position.y, p.z + nz * 0.25, p.team, nx, nz, 2, 1.55, currentSkinKey, part.geometry);
   }
   if (ratio < 0.99 && p.alive) {
     p.hpPivot.visible = showHpBars;
@@ -355,17 +354,17 @@ function shatterPiece(p, nx, nz) {
   if (comboPop) { comboPop.textContent = `x${combo}`; comboPop.style.opacity = combo > 1 ? '1' : '0'; }
   clearTimeout(comboTimeoutId);
   comboTimeoutId = setTimeout(() => { if (comboPop) comboPop.style.opacity = '0'; }, 900);
-  hitstop = Math.max(hitstop, p.type === 'king' ? 0.06 : 0.03);
-  boardDip = Math.max(boardDip, p.type === 'king' ? 0.24 : 0.12);
+  hitstop = Math.max(hitstop, p.type === 'king' ? 0.08 : 0.045);
+  boardDip = Math.max(boardDip, p.type === 'king' ? 0.32 : 0.18);
   triggerCinemaImpact(p.x, p.z, true);
   fx.playSound('break', 1.0, p.mass, currentSkinKey);
-  stampBoardThrottled(p.x, p.z, p.type === 'king' ? 0.95 : 0.72, true, currentSkinKey, performance.now());
-  fx.spawnSoftFX(p.x, p.z, p.type === 'king' ? 1.8 : 1.3, currentMapKey, currentSkinKey);
-  for (const part of p.parts) fx.spawnShard(p.x, part.position.y, p.z, p.team, nx, nz, 1, 1.25, currentSkinKey, part.geometry);
-  fx.spawnShard(p.x, 0.4, p.z, p.team, nx, nz, p.type === 'king' ? 8 : 5, 1.2, currentSkinKey);
-  camPushX += nx * 0.4;
-  camPushZ += nz * 0.4;
-  camShake = Math.max(camShake, 0.55);
+  stampBoardThrottled(p.x, p.z, p.type === 'king' ? 1.05 : 0.82, true, currentSkinKey, performance.now());
+  fx.spawnSoftFX(p.x, p.z, p.type === 'king' ? 2.2 : 1.6, currentMapKey, currentSkinKey);
+  for (const part of p.parts) fx.spawnShard(p.x, part.position.y, p.z, p.team, nx, nz, 2, 1.6, currentSkinKey, part.geometry);
+  fx.spawnShard(p.x, 0.45, p.z, p.team, nx, nz, p.type === 'king' ? 14 : 9, 1.65, currentSkinKey);
+  camPushX += nx * 0.65;
+  camPushZ += nz * 0.65;
+  camShake = Math.max(camShake, 0.85);
 }
 
 let activePiece = null;
@@ -387,7 +386,7 @@ function initRound() {
   boardSys.setGridConfig(cols, rows, scale);
   resolveThemeForRound();
 
-  const { boardW, halfW, halfD } = boardSys.getMetrics();
+  const { boardW, boardD, halfW, halfD } = boardSys.getMetrics();
   waitingTurn = false;
   turnTimer = 0;
   botTimer = 0;
@@ -400,8 +399,12 @@ function initRound() {
   boardDip = 0;
   sideLift = 0;
   camShake = 0;
+  camPushX = 0;
+  camPushZ = 0;
   slowMoTimer = 0;
   cineZoom = 0;
+  cineFocusX = 0;
+  cineFocusZ = 0;
 
   knightAimGroup.visible = false;
   selectRing.visible = false;
@@ -410,22 +413,20 @@ function initRound() {
 
   const wList = buildArmyList(readTeamCounts('w'));
   const bList = buildArmyList(readTeamCounts('b'));
-  const backRow0 = rows - 1;
-  const pawnRow0 = Math.max(0, rows - 2);
-  const backRow1 = 0;
-  const pawnRow1 = Math.min(rows - 1, 1);
+  const cellW = boardW / cols;
+  const cellD = boardD / rows;
 
   const placeTeam = (team, list) => {
     list.forEach((type, idx) => {
       const gx = idx % cols;
       const rowOffset = Math.floor(idx / cols);
-      const gz = team === 0
-        ? Math.max(0, (rowOffset === 0 ? backRow0 : pawnRow0) - Math.max(0, rowOffset - 1))
-        : Math.min(rows - 1, (rowOffset === 0 ? backRow1 : pawnRow1) + Math.max(0, rowOffset - 1));
-      const x = -halfW + (gx + 0.5) * (boardW / cols);
+      const gz = team === 0 ? Math.max(0, rows - 1 - rowOffset) : Math.min(rows - 1, rowOffset);
+      const x = -halfW + (gx + 0.5) * cellW;
       const z = ruleMode === 'chess'
-        ? gridToWorld(gx, gz).z
-        : (team === 0 ? halfD - (1.05 + rowOffset * 1.25) * scale : -halfD + (1.05 + rowOffset * 1.25) * scale);
+        ? (-halfD + (gz + 0.5) * cellD)
+        : (team === 0
+          ? halfD - (0.85 + rowOffset * Math.max(1.15, cellD * 0.92))
+          : -halfD + (0.85 + rowOffset * Math.max(1.15, cellD * 0.92)));
       addPiece(team, type, x, z, gx, gz);
     });
   };
@@ -505,12 +506,12 @@ function executeChessMove(p, gx, gz, fromRemote = false) {
   const pos = gridToWorld(gx, gz);
   const dx = pos.x - p.x, dz = pos.z - p.z, dist = Math.hypot(dx, dz) || 1, nx = dx / dist, nz = dz / dist;
   p.gx = gx; p.gz = gz;
-  const ramBoost = p.type === 'rook' ? 14.5 : (p.type === 'queen' ? 12.2 : 8.8);
-  p.vx = nx * Math.min(26, dist * 2.3 + ramBoost);
-  p.vz = nz * Math.min(26, dist * 2.3 + ramBoost);
-  p.vRotY += (Math.random() - 0.5) * (p.type === 'rook' ? 15 : 9);
+  const ramBoost = p.type === 'rook' ? 16.5 : (p.type === 'queen' ? 14.0 : 10.2);
+  p.vx = nx * Math.min(28, dist * 2.5 + ramBoost);
+  p.vz = nz * Math.min(28, dist * 2.5 + ramBoost);
+  p.vRotY += (Math.random() - 0.5) * (p.type === 'rook' ? 16 : 10);
   if (target && target.team !== p.team) shatterPiece(target, nx, nz);
-  else fx.playSound('clack', 0.58, p.mass, currentSkinKey);
+  else fx.playSound('clack', 0.65, p.mass, currentSkinKey);
   promotePawnIfNeeded(p);
   if (!multiMoveEnabled) { waitingTurn = true; turnTimer = 0; }
   if (!fromRemote && onlineActive) net.sendMove({ kind: 'chess', fromGx, fromGz, toGx: gx, toGz: gz });
@@ -566,7 +567,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
     selectedChessPiece = null; selectRing.visible = false;
     return;
   }
-  let best = null, bestD = 1.85;
+  let best = null, bestD = 1.95;
   for (const p of pieces) {
     if (!p.alive || p.falling || !canControlTeam(p.team)) continue;
     const d = Math.hypot(hit.x - p.x, hit.z - p.z);
@@ -616,12 +617,12 @@ window.addEventListener('pointermove', (e) => {
   if (!hit) return;
   const now = performance.now(), dtPtr = Math.max(0.008, (now - lastTimePtr) / 1000);
   if (lastHit) {
-    throwVx = throwVx * 0.55 + ((hit.x - lastHit.x) / dtPtr) * 0.45;
-    throwVz = throwVz * 0.55 + ((hit.z - lastHit.z) / dtPtr) * 0.45;
+    throwVx = throwVx * 0.45 + ((hit.x - lastHit.x) / dtPtr) * 0.55;
+    throwVz = throwVz * 0.45 + ((hit.z - lastHit.z) / dtPtr) * 0.55;
   }
   const cx = Math.max(-halfW + activePiece.r, Math.min(halfW - activePiece.r, hit.x));
   const cz = Math.max(-halfD + activePiece.r, Math.min(halfD - activePiece.r, hit.z));
-  const leash = Math.max(0.85, 3.0 - activePiece.mass * 0.34);
+  const leash = Math.max(1.0, 3.3 - activePiece.mass * 0.3);
   const dx = cx - activePiece.x, dz = cz - activePiece.z, dist = Math.hypot(dx, dz);
   activePiece.targetX = dist > leash ? activePiece.x + (dx / dist) * leash : cx;
   activePiece.targetZ = dist > leash ? activePiece.z + (dz / dist) * leash : cz;
@@ -653,23 +654,25 @@ const onUp = () => {
       p.jumpEndZ = Math.max(-halfD + p.r, Math.min(halfD - p.r, endZ));
       if (onlineActive) net.sendMove({ kind: 'pull', team: p.team, pieceType: p.type, x: p.x, z: p.z, isKnightJump: true, jumpEndX: p.jumpEndX, jumpEndZ: p.jumpEndZ });
     } else {
-      const dist = px || 1, mul = p.type === 'rook' ? 1.32 : 1.16;
+      const dist = px || 1, mul = p.type === 'rook' ? 1.42 : 1.24;
       p.vx = (dx / dist) * ratio * p.speed * mul;
       p.vz = (dz / dist) * ratio * p.speed * mul;
-      p.vRotY += (Math.random() - 0.5) * ratio * 11;
+      p.vRotY += (Math.random() - 0.5) * ratio * 12;
       if (onlineActive) net.sendMove({ kind: 'pull', team: p.team, pieceType: p.type, x: p.x, z: p.z, isKnightJump: false, vx: p.vx, vz: p.vz, vRotY: p.vRotY });
     }
-    fx.playSound('clack', 0.55, p.mass, currentSkinKey);
+    fx.playSound('clack', 0.65, p.mass, currentSkinKey);
     if (!multiMoveEnabled) { waitingTurn = true; turnTimer = 0; }
     return;
   }
   p.grabbed = false;
   lastHit = null;
   const spd = Math.hypot(throwVx, throwVz);
-  const sc = spd > p.maxThrow ? p.maxThrow / spd : 1;
-  p.vx = throwVx * sc * 0.92;
-  p.vz = throwVz * sc * 0.92;
-  p.vRotY += (Math.random() - 0.5) * 7;
+  const maxSp = p.maxThrow * 1.25;
+  const sc = spd > maxSp ? maxSp / spd : 1;
+  p.vx = throwVx * sc * 1.12;
+  p.vz = throwVz * sc * 1.12;
+  p.vRotY += (Math.random() - 0.5) * 9;
+  combo = 0;
   if (controlMode !== 'free' && !multiMoveEnabled) { waitingTurn = true; turnTimer = 0; }
 };
 window.addEventListener('pointerup', onUp);
@@ -732,6 +735,13 @@ function animate(now) {
   boardSys.updateAmbient(dt);
 
   boardDip *= Math.pow(0.015, rawDt);
+  camShake *= Math.pow(0.006, rawDt);
+  camPushX *= Math.pow(0.02, rawDt);
+  camPushZ *= Math.pow(0.02, rawDt);
+  cineZoom *= Math.pow(0.18, rawDt);
+  cineFocusX *= Math.pow(0.14, rawDt);
+  cineFocusZ *= Math.pow(0.14, rawDt);
+
   parallaxX += (targetParallaxX - parallaxX) * Math.min(1, rawDt * 6);
   parallaxZ += (targetParallaxZ - parallaxZ) * Math.min(1, rawDt * 6);
   boardGroup.position.y = -boardDip + Math.max(0, sideLift) * 0.22;
@@ -741,7 +751,7 @@ function animate(now) {
     const k = Math.min(1, dt * activePiece.grip);
     activePiece.x += (activePiece.targetX - activePiece.x) * k;
     activePiece.z += (activePiece.targetZ - activePiece.z) * k;
-    activePiece.y += (0.5 - activePiece.y) * Math.min(1, dt * 10);
+    activePiece.y += (0.55 - activePiece.y) * Math.min(1, dt * 10);
   }
 
   for (const p of pieces) {
@@ -766,10 +776,10 @@ function animate(now) {
       if (!p.alive || p.falling || p.grabbed || p.isKnightJump) continue;
       p.x += p.vx * subDt;
       p.z += p.vz * subDt;
-      const damp = Math.min(0.45, p.damp * mapCfg.dampMul);
+      const damp = Math.min(0.68, p.damp * mapCfg.dampMul * 1.35);
       p.vx *= Math.pow(damp, subDt);
       p.vz *= Math.pow(damp, subDt);
-      const fallSp = 2.4 + p.mass * 0.35;
+      const fallSp = 2.6 + p.mass * 0.35;
       if (p.x - p.r < -halfW - 0.12) {
         if (Math.abs(p.vx) > fallSp || ruleMode !== 'chess') startEdgeFall(p, -1, p.vz ? Math.sign(p.vz) : 0);
         else { p.x = -halfW + p.r; p.vx = Math.abs(p.vx) * p.bounce; }
@@ -795,21 +805,34 @@ function animate(now) {
         const dx = b.x - a.x, dz = b.z - a.z, dist = Math.hypot(dx, dz), minD = a.r + b.r;
         if (dist > 0 && dist < minD) {
           const nx = dx / dist, nz = dz / dist, ov = minD - dist, tot = a.mass + b.mass;
-          if (!a.grabbed) { a.x -= nx * ov * (b.mass / tot) * 0.78; a.z -= nz * ov * (b.mass / tot) * 0.78; }
-          if (!b.grabbed) { b.x += nx * ov * (a.mass / tot) * 0.78; b.z += nz * ov * (a.mass / tot) * 0.78; }
+          if (!a.grabbed) { a.x -= nx * ov * (b.mass / tot) * 0.85; a.z -= nz * ov * (b.mass / tot) * 0.85; }
+          if (!b.grabbed) { b.x += nx * ov * (a.mass / tot) * 0.85; b.z += nz * ov * (a.mass / tot) * 0.85; }
           const vn = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
-          if (vn < -1.0) {
-            const imp = Math.min(14.5, -(1 + Math.min(a.bounce, b.bounce) * 0.62) * vn / (1 / a.mass + 1 / b.mass) * mapCfg.scatterMul);
-            if (!a.grabbed) { a.vx -= (imp / a.mass) * nx * 0.78; a.vz -= (imp / a.mass) * nz * 0.78; }
-            if (!b.grabbed) { b.vx += (imp / b.mass) * nx * 0.78; b.vz += (imp / b.mass) * nz * 0.78; }
-            if (s === 0 && Math.abs(vn) > 2.0 && a.team !== b.team) {
-              const heavy = Math.abs(vn) > 6.0;
-              a.hp -= Math.abs(vn) * 2.5 * (b.mass / a.mass) * b.dmgOut;
-              b.hp -= Math.abs(vn) * 2.5 * (a.mass / b.mass) * a.dmgOut;
-              applyDamageVisuals(a, -nx, -nz, heavy);
-              applyDamageVisuals(b, nx, nz, heavy);
-              if (a.hp <= 0) shatterPiece(a, -nx, -nz);
-              if (b.hp <= 0) shatterPiece(b, nx, nz);
+          if (vn < -0.9) {
+            const relSp = Math.abs(vn);
+            const imp = Math.min(20.0, -(1 + Math.min(a.bounce, b.bounce) * 0.72) * vn / (1 / a.mass + 1 / b.mass) * mapCfg.scatterMul * 1.25);
+            if (!a.grabbed) { a.vx -= (imp / a.mass) * nx * 0.92; a.vz -= (imp / a.mass) * nz * 0.92; }
+            if (!b.grabbed) { b.vx += (imp / b.mass) * nx * 0.92; b.vz += (imp / b.mass) * nz * 0.92; }
+            if (s === 0 && relSp > 2.2) {
+              const mx = (a.x + b.x) * 0.5, mz = (a.z + b.z) * 0.5;
+              const heavy = relSp > 6.2;
+              fx.playSound('clack', Math.min(1, relSp / 11), (a.mass + b.mass) * 0.5, currentSkinKey);
+              fx.spawnShard(mx, 0.35, mz, relSp > 5 ? b.team : a.team, nx, nz, heavy ? 7 : 3, heavy ? 1.45 : 0.95, currentSkinKey);
+              if (heavy) {
+                hitstop = Math.max(hitstop, 0.035);
+                boardDip = Math.max(boardDip, 0.14);
+                camShake = Math.max(camShake, 0.45);
+                triggerCinemaImpact(mx, mz, false);
+                stampBoardThrottled(mx, mz, 0.58, false, currentSkinKey, performance.now());
+              }
+              if (a.team !== b.team) {
+                a.hp -= relSp * 3.1 * (b.mass / a.mass) * b.dmgOut;
+                b.hp -= relSp * 3.1 * (a.mass / b.mass) * a.dmgOut;
+                applyDamageVisuals(a, -nx, -nz, heavy);
+                applyDamageVisuals(b, nx, nz, heavy);
+                if (a.hp <= 0) shatterPiece(a, -nx, -nz);
+                if (b.hp <= 0) shatterPiece(b, nx, nz);
+              }
             }
           }
         }
@@ -898,7 +921,7 @@ function animate(now) {
           } else {
             const t = king || users[Math.floor(Math.random() * users.length)];
             const dx = t.x - s.x, dz = t.z - s.z, d = Math.hypot(dx, dz) || 1;
-            const sp = Math.min(s.maxThrow, 14.5 * diff.powerMul);
+            const sp = Math.min(s.maxThrow, 16.5 * diff.powerMul);
             s.vx = (dx / d) * sp; s.vz = (dz / d) * sp;
             if (!multiMoveEnabled) { waitingTurn = true; turnTimer = 0; }
           }
@@ -907,8 +930,8 @@ function animate(now) {
           const dx = t.x - s.x + (Math.random() - 0.5) * diff.jitter;
           const dz = t.z - s.z + (Math.random() - 0.5) * diff.jitter;
           const d = Math.hypot(dx, dz) || 1;
-          const sp = Math.min(s.maxThrow, (11.5 + Math.random() * 6.0) * diff.powerMul);
-          s.vx = (dx / d) * sp; s.vz = (dz / d) * sp; s.vRotY += (Math.random() - 0.5) * 7;
+          const sp = Math.min(s.maxThrow * 1.15, (14.5 + Math.random() * 6.5) * diff.powerMul);
+          s.vx = (dx / d) * sp; s.vz = (dz / d) * sp; s.vRotY += (Math.random() - 0.5) * 9;
           if (!multiMoveEnabled) { waitingTurn = true; turnTimer = 0; }
         }
       } else {
@@ -920,15 +943,25 @@ function animate(now) {
   }
 
   const aspect = window.innerWidth / window.innerHeight;
-  const isPortrait = aspect < 0.72;
-  const distCam = (isPortrait ? 19.2 : 16.4) - cineZoom;
+  const isPortrait = aspect < 0.75;
+  const zoomEff = cinemaMode ? cineZoom : 0;
+  const focusX = cinemaMode ? cineFocusX : 0;
+  const focusZ = cinemaMode ? cineFocusZ : 0;
+  const distCam = (isPortrait ? 26.5 : 18.2) - zoomEff;
   const sideDir = onlineActive && myNetTeam === 1 ? -1 : 1;
 
-  _tmpVecA.set(camPushX * 0.35 + cineLookX * 0.32, distCam * (isPortrait ? 1.04 : 0.92), distCam * 0.66 * sideDir + camPushZ * 0.35 + cineLookZ * 0.28);
-  _tmpVecB.set(cineLookX * 0.8, 0.15, cineLookZ * 0.8);
+  const shakeX = (Math.random() - 0.5) * camShake * 0.45;
+  const shakeY = (Math.random() - 0.5) * camShake * 0.35;
 
-  cineCamPos.lerp(_tmpVecA, 1 - Math.exp(-rawDt * 6.5));
-  cineCamLook.lerp(_tmpVecB, 1 - Math.exp(-rawDt * 8.0));
+  _tmpVecA.set(
+    focusX * 0.45 + camPushX * 0.35 + shakeX,
+    distCam * (isPortrait ? 1.08 : 0.92) + shakeY,
+    focusZ * 0.45 + distCam * 0.68 * sideDir + camPushZ * 0.35
+  );
+  _tmpVecB.set(focusX * 0.65, 0.15, focusZ * 0.65);
+
+  cineCamPos.lerp(_tmpVecA, 1 - Math.exp(-rawDt * 7.5));
+  cineCamLook.lerp(_tmpVecB, 1 - Math.exp(-rawDt * 9.0));
   camera.up.set(0, 1, 0);
   camera.position.copy(cineCamPos);
   camera.lookAt(cineCamLook);
