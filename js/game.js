@@ -156,13 +156,21 @@ function applyRemoteMove(payload) {
   }
 }
 
-function isPvpFlatBoard() { return oppMode === 'pvp'; }
+function isTopFlatBoard() { return oppMode === 'pvp'; }
+
 function triggerCinemaImpact(x, z, heavy = false) {
-  if (!cinemaMode || tutorialActive || isPvpFlatBoard()) return;
-  cineFocusX = x * 0.44; cineFocusZ = z * 0.44; cineZoom = Math.max(cineZoom, heavy ? 3.8 : 2.1);
-  slowMoTimer = Math.max(slowMoTimer, heavy ? 0.52 : 0.26); slowMoScale = heavy ? 0.32 : 0.52;
+  if (!cinemaMode || tutorialActive || isTopFlatBoard()) return;
+  cineFocusX = x * 0.62;
+  cineFocusZ = z * 0.62;
+  cineZoom = Math.max(cineZoom, heavy ? 5.2 : 3.2);
+  slowMoTimer = Math.max(slowMoTimer, heavy ? 0.72 : 0.36);
+  slowMoScale = heavy ? 0.26 : 0.48;
 }
-function onDeviceOrientation(e) { targetParallaxX = Math.max(-0.1, Math.min(0.1, -(e.gamma || 0) * 0.002)); targetParallaxZ = Math.max(-0.08, Math.min(0.08, ((e.beta || 45) - 45) * 0.0017)); }
+
+function onDeviceOrientation(e) {
+  targetParallaxX = Math.max(-0.08, Math.min(0.08, -(e.gamma || 0) * 0.0018));
+  targetParallaxZ = Math.max(-0.06, Math.min(0.06, ((e.beta || 45) - 45) * 0.0015));
+}
 async function initGyroAlways() {
   if (gyroAsked) return; gyroAsked = true;
   try {
@@ -233,13 +241,18 @@ function shatterPiece(p, nx, nz) {
   p.alive = false; p.mesh.visible = false; combo++;
   comboPop.textContent = `x${combo}`; comboPop.style.opacity = combo > 1 ? '1' : '0';
   setTimeout(() => { comboPop.style.opacity = '0'; }, 900);
-  hitstop = Math.max(hitstop, p.type === 'king' ? 0.1 : 0.055); boardDip = Math.max(boardDip, p.type === 'king' ? 0.34 : 0.18);
-  triggerCinemaImpact(p.x, p.z, true); fx.playSound('break', 1.0, p.mass, currentSkinKey);
+  hitstop = Math.max(hitstop, p.type === 'king' ? 0.1 : 0.055);
+  const flatBoard = isTopFlatBoard();
+  boardDip = flatBoard ? 0 : Math.max(boardDip, p.type === 'king' ? 0.34 : 0.18);
+  triggerCinemaImpact(p.x, p.z, true);
+  fx.playSound('break', 1.0, p.mass, currentSkinKey);
   boardSys.stampCrackAndHole(p.x, p.z, p.type === 'king' ? 0.95 : 0.72, true, currentSkinKey);
   fx.spawnSoftFX(p.x, p.z, p.type === 'king' ? 2.2 : 1.55, currentMapKey, currentSkinKey);
   for (const part of p.parts) fx.spawnShard(p.x, part.position.y, p.z, p.team, nx, nz, 1, 1.35, currentSkinKey, part.geometry);
   fx.spawnShard(p.x, 0.4, p.z, p.team, nx, nz, p.type === 'king' ? 18 : 12, 1.3, currentSkinKey);
-  camPushX += nx * 0.65; camPushZ += nz * 0.65; camShake = Math.max(camShake, 0.78);
+  if (!flatBoard) {
+    camPushX += nx * 0.65; camPushZ += nz * 0.65; camShake = Math.max(camShake, 0.78);
+  }
 }
 
 function updateUI() {
@@ -257,7 +270,7 @@ function initRound() {
   const { cols, rows, scale } = readGridSettings();
   boardSys.setGridConfig(cols, rows, scale); resolveThemeForRound();
   const { boardW, halfW, halfD } = boardSys.getMetrics();
-  waitingTurn = false; gameOver = false; turn = 0; botTimer = 0; hitstop = 0; combo = 0; boardDip = 0; slowMoTimer = 0; cineZoom = 0;
+  waitingTurn = false; gameOver = false; turn = 0; botTimer = 0; hitstop = 0; combo = 0; boardDip = 0; camShake = 0; slowMoTimer = 0; cineZoom = 0;
   knightAimGroup.visible = false; selectRing.visible = false; powerBarWrap.style.opacity = '0'; overlay.style.display = 'none';
 
   const wList = buildArmyList(readTeamCounts('w'));
@@ -325,8 +338,14 @@ function executeChessMove(p, gx, gz, fromRemote = false) {
   const ramBoost = p.type === 'rook' ? 14.5 : (p.type === 'queen' ? 12.2 : 8.8);
   p.vx = nx * Math.min(26, dist * 2.3 + ramBoost); p.vz = nz * Math.min(26, dist * 2.3 + ramBoost);
   p.vRotY += (Math.random() - 0.5) * (p.type === 'rook' ? 15 : 9); p.vTiltX += nz * (p.type === 'rook' ? 4.6 : 2.5); p.vTiltZ -= nx * (p.type === 'rook' ? 4.6 : 2.5);
-  if (target) { hitstop = Math.max(hitstop, p.type === 'rook' ? 0.08 : 0.048); boardDip = Math.max(boardDip, p.type === 'rook' ? 0.28 : 0.16); triggerCinemaImpact(pos.x, pos.z, p.type === 'rook' || target.type === 'king'); fx.spawnSoftFX(pos.x, pos.z, p.type === 'rook' ? 2.2 : 1.6, currentMapKey, currentSkinKey); boardSys.stampCrackAndHole(pos.x, pos.z, p.type === 'rook' ? 0.95 : 0.72, true, currentSkinKey); shatterPiece(target, nx, nz); }
-  else fx.playSound('clack', 0.58, p.mass, currentSkinKey);
+  if (target) {
+    hitstop = Math.max(hitstop, p.type === 'rook' ? 0.08 : 0.048);
+    if (!isTopFlatBoard()) boardDip = Math.max(boardDip, p.type === 'rook' ? 0.28 : 0.16);
+    triggerCinemaImpact(pos.x, pos.z, p.type === 'rook' || target.type === 'king');
+    fx.spawnSoftFX(pos.x, pos.z, p.type === 'rook' ? 2.2 : 1.6, currentMapKey, currentSkinKey);
+    boardSys.stampCrackAndHole(pos.x, pos.z, p.type === 'rook' ? 0.95 : 0.72, true, currentSkinKey);
+    shatterPiece(target, nx, nz);
+  } else fx.playSound('clack', 0.58, p.mass, currentSkinKey);
   promotePawnIfNeeded(p);
   waitingTurn = true; turnTimer = 0;
   if (!fromRemote && onlineActive) net.sendMove({ kind: 'chess', fromGx, fromGz, toGx: gx, toGz: gz });
@@ -465,14 +484,30 @@ function animate(now) {
   const rawDt = Math.min(0.033, (now - lastTime) / 1000); lastTime = now;
   if (hitstop > 0) { hitstop -= rawDt; renderer.render(scene, camera); return; }
   if (slowMoTimer > 0) slowMoTimer = Math.max(0, slowMoTimer - rawDt);
-  const flatBoard = isPvpFlatBoard();
+  const flatBoard = isTopFlatBoard();
   const timeMul = (cinemaMode && !flatBoard && slowMoTimer > 0 && !tutorialActive) ? slowMoScale : 1;
   const dt = rawDt * timeMul;
 
-  sky.uniforms.uTime.value += rawDt; impactLight.intensity *= Math.pow(0.002, rawDt); boardDip *= Math.pow(0.015, rawDt); boardSys.updateAmbient(dt);
-  const targetX = (flatBoard || tutorialActive) ? 0 : targetParallaxX, targetZ = (flatBoard || tutorialActive) ? 0 : targetParallaxZ;
-  parallaxX += (targetX - parallaxX) * Math.min(1, rawDt * 6); parallaxZ += (targetZ - parallaxZ) * Math.min(1, rawDt * 6);
-  boardGroup.position.y = (flatBoard || tutorialActive) ? 0 : -boardDip; boardGroup.rotation.set(parallaxZ, manualYaw, parallaxX);
+  sky.uniforms.uTime.value += rawDt;
+  impactLight.intensity *= Math.pow(0.002, rawDt);
+  boardSys.updateAmbient(dt);
+
+  if (flatBoard || tutorialActive) {
+    boardDip = 0;
+    camShake = 0;
+    camPushX = 0;
+    camPushZ = 0;
+    parallaxX = 0;
+    parallaxZ = 0;
+    boardGroup.position.y = 0;
+    boardGroup.rotation.set(0, manualYaw, 0);
+  } else {
+    boardDip *= Math.pow(0.015, rawDt);
+    parallaxX += (targetParallaxX - parallaxX) * Math.min(1, rawDt * 6);
+    parallaxZ += (targetParallaxZ - parallaxZ) * Math.min(1, rawDt * 6);
+    boardGroup.position.y = -boardDip;
+    boardGroup.rotation.set(parallaxZ, manualYaw, parallaxX);
+  }
 
   if (activePiece && activePiece.grabbed && activePiece.alive) {
     const k = Math.min(1, dt * activePiece.grip);
@@ -520,7 +555,7 @@ function animate(now) {
               fx.spawnShard(cx, 0.3, cz, a.team, nx, nz, heavy ? 8 : 4, heavy ? 1.2 : 0.85, currentSkinKey);
               if (heavy) boardSys.stampCrackAndHole(cx, cz, 0.68, true, currentSkinKey);
               fx.playSound('clack', Math.min(1, Math.abs(vn) / 10), Math.max(a.mass, b.mass), currentSkinKey);
-              camShake = Math.max(camShake, Math.min(0.68, Math.abs(vn) / 17));
+              if (!flatBoard) camShake = Math.max(camShake, Math.min(0.68, Math.abs(vn) / 17));
               if (a.team !== b.team) {
                 a.hp -= Math.abs(vn) * 2.5 * (b.mass / a.mass) * b.dmgOut; b.hp -= Math.abs(vn) * 2.5 * (a.mass / b.mass) * a.dmgOut;
                 applyDamageVisuals(a, -nx, -nz, heavy); applyDamageVisuals(b, nx, nz, heavy);
@@ -589,14 +624,21 @@ function animate(now) {
   } else {
     let targetZoom = 0, targetLookX = 0, targetLookZ = 0.25;
     if (cinemaMode) {
-      if (activePiece && activePiece.alive) { targetZoom = 2.8; targetLookX = activePiece.x * 0.36; targetLookZ = activePiece.z * 0.36; }
+      if (activePiece && activePiece.alive) { targetZoom = 3.8; targetLookX = activePiece.x * 0.52; targetLookZ = activePiece.z * 0.52; }
       else if (slowMoTimer > 0) { targetZoom = cineZoom; targetLookX = cineFocusX; targetLookZ = cineFocusZ; }
     }
-    cineZoom += (targetZoom - cineZoom) * Math.min(1, rawDt * 4.4); cineLookX += (targetLookX - cineLookX) * Math.min(1, rawDt * 4.4); cineLookZ += (targetLookZ - cineLookZ) * Math.min(1, rawDt * 4.4);
-    if (slowMoTimer <= 0) cineZoom *= Math.pow(0.18, rawDt);
+    cineZoom += (targetZoom - cineZoom) * Math.min(1, rawDt * 5.2);
+    cineLookX += (targetLookX - cineLookX) * Math.min(1, rawDt * 5.2);
+    cineLookZ += (targetLookZ - cineLookZ) * Math.min(1, rawDt * 5.2);
+    if (slowMoTimer <= 0) cineZoom *= Math.pow(0.28, rawDt);
     camShake *= Math.pow(0.04, rawDt); camPushX *= Math.pow(0.02, rawDt); camPushZ *= Math.pow(0.02, rawDt);
     const distCam = (aspect < 0.72 ? 19.6 : 15.6) - cineZoom;
-    camera.position.set(camPushX + cineLookX * 0.45 + (Math.random() - 0.5) * camShake, distCam * 0.88 + (Math.random() - 0.5) * camShake, distCam * 0.56 + camPushZ + cineLookZ * 0.35);
+    const lowAngle = cinemaMode && slowMoTimer > 0 ? 0.40 : 0.56;
+    camera.position.set(
+      camPushX + cineLookX * 0.55 + (Math.random() - 0.5) * camShake,
+      distCam * (cinemaMode && slowMoTimer > 0 ? 0.74 : 0.88) + (Math.random() - 0.5) * camShake,
+      distCam * lowAngle + camPushZ + cineLookZ * 0.45
+    );
     camera.lookAt(cineLookX, 0.25, cineLookZ); tutCamPos.copy(camera.position); tutCamLook.set(cineLookX, 0.25, cineLookZ);
   }
   renderer.render(scene, camera);
