@@ -11,7 +11,6 @@ export function createBoardSystem(scene, ringTex, smokeTex, frostTex, emberTex) 
   const ctx = canvas.getContext('2d');
   const tex = new THREE.CanvasTexture(canvas);
   tex.anisotropy = 4;
-  const holes = [];
 
   let boardW = BOARD_W;
   let boardD = BOARD_D;
@@ -31,7 +30,7 @@ export function createBoardSystem(scene, ringTex, smokeTex, frostTex, emberTex) 
   boardGroup.add(trim);
 
   const auraMat = new THREE.MeshBasicMaterial({
-    map: ringTex, color: 0xf59e0b, transparent: true, opacity: 0.62,
+    map: ringTex, color: 0xf59e0b, transparent: true, opacity: 0.52,
     blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
   });
   const aura = new THREE.Mesh(new THREE.PlaneGeometry(BOARD_W + 7.2, BOARD_D + 7.2), auraMat);
@@ -79,87 +78,91 @@ export function createBoardSystem(scene, ringTex, smokeTex, frostTex, emberTex) 
         ctx.fillRect(c * cw, r * ch, cw, ch);
         const g = ctx.createRadialGradient(c * cw + cw * 0.5, r * ch + ch * 0.5, 2, c * cw + cw * 0.5, r * ch + ch * 0.5, Math.max(cw, ch) * 0.72);
         g.addColorStop(0, 'rgba(255,255,255,0.08)');
-        g.addColorStop(1, 'rgba(0,0,0,0.22)');
+        g.addColorStop(1, 'rgba(0,0,0,0.18)');
         ctx.fillStyle = g;
         ctx.fillRect(c * cw, r * ch, cw, ch);
       }
     }
 
-    ctx.strokeStyle = key === 'minecraft' ? 'rgba(10,18,14,0.65)' : 'rgba(255,255,255,0.14)';
-    ctx.lineWidth = key === 'minecraft' ? 3.5 : 1.4;
+    ctx.strokeStyle = key === 'minecraft' ? 'rgba(10,18,14,0.55)' : 'rgba(255,255,255,0.12)';
+    ctx.lineWidth = key === 'minecraft' ? 3 : 1.2;
     for (let c = 0; c <= cols; c++) { ctx.beginPath(); ctx.moveTo(c * cw, 0); ctx.lineTo(c * cw, canvas.height); ctx.stroke(); }
     for (let r = 0; r <= rows; r++) { ctx.beginPath(); ctx.moveTo(0, r * ch); ctx.lineTo(canvas.width, r * ch); ctx.stroke(); }
 
     tex.needsUpdate = true;
-    for (const h of holes) boardGroup.remove(h);
-    holes.length = 0;
   }
 
   function rebuildAmbient(key) {
     const m = MAPS[key] || MAPS.classic;
     for (const a of ambient) boardGroup.remove(a.sprite);
     ambient.length = 0;
-    const count = m.snow ? 95 : (m.embers ? 75 : 36);
+    const count = m.snow ? 90 : (m.embers ? 65 : 28);
     for (let i = 0; i < count; i++) {
       const spriteTex = m.snow ? frostTex : (m.embers ? emberTex : smokeTex);
       const col = m.snow ? 0xe0f2fe : (m.embers ? 0xfb923c : m.aura);
-      const mat = new THREE.SpriteMaterial({ map: spriteTex, color: col, transparent: true, opacity: m.snow ? 0.8 : 0.62, depthWrite: false });
+      const mat = new THREE.SpriteMaterial({ map: spriteTex, color: col, transparent: true, opacity: m.snow ? 0.75 : 0.42, depthWrite: false });
       const sprite = new THREE.Sprite(mat);
-      const sz = key === 'minecraft' ? (0.34 + Math.random() * 0.24) : (m.snow ? (0.26 + Math.random() * 0.34) : (0.22 + Math.random() * 0.32));
+      const sz = key === 'minecraft' ? (0.34 + Math.random() * 0.2) : (m.snow ? (0.24 + Math.random() * 0.28) : (0.18 + Math.random() * 0.26));
       sprite.scale.set(sz, sz, 1);
       sprite.position.set((Math.random() - 0.5) * 22, Math.random() * 10, (Math.random() - 0.5) * 24);
       boardGroup.add(sprite);
-      ambient.push({ sprite, vy: m.snow ? -(1.35 + Math.random() * 1.65) : (0.75 + Math.random() * 1.25), phase: Math.random() * 6.28, snow: m.snow });
+      ambient.push({ sprite, vy: m.snow ? -(1.3 + Math.random() * 1.5) : (0.65 + Math.random() * 1.05), phase: Math.random() * 6.28, snow: m.snow });
     }
   }
 
-  function stampCrackAndHole(x, z, rad = 0.8, heavy = false, skin = 'marble') {
+  // Аккуратные сколы и мягкий след удара без чёрных дыр и паутины
+  function stampCrackAndHole(x, z, rad = 0.65, heavy = false, skin = 'marble') {
     const u = (x / boardW + 0.5) * canvas.width;
     const v = (z / boardD + 0.5) * canvas.height;
-    const r = rad * (canvas.width / boardW);
+    const r = Math.min(54, rad * (canvas.width / boardW) * 0.62);
 
-    const g = ctx.createRadialGradient(u, v, r * 0.05, u, v, r);
-    g.addColorStop(0, 'rgba(3,4,8,0.95)');
-    g.addColorStop(0.5, 'rgba(14,10,12,0.7)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.save();
+    const g = ctx.createRadialGradient(u, v, r * 0.08, u, v, r);
+    if (skin === 'ice') {
+      g.addColorStop(0, 'rgba(224,242,254,0.38)');
+      g.addColorStop(0.55, 'rgba(125,211,252,0.16)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+    } else if (skin === 'ash') {
+      g.addColorStop(0, 'rgba(251,146,60,0.36)');
+      g.addColorStop(0.5, 'rgba(41,25,20,0.28)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+    } else {
+      g.addColorStop(0, 'rgba(42,30,24,0.26)');
+      g.addColorStop(0.55, 'rgba(42,30,24,0.10)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+    }
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(u, v, r, 0, Math.PI * 2); ctx.fill();
 
-    ctx.save();
-    ctx.strokeStyle = skin === 'ice' ? 'rgba(224,242,254,0.88)' : 'rgba(12,9,9,0.9)';
-    ctx.lineWidth = heavy ? 5.0 : 2.8;
-    const rays = heavy ? 14 : 6;
+    // Тонкие короткие трещинки (максимум 5)
+    ctx.strokeStyle = skin === 'ice' ? 'rgba(240,249,255,0.52)' : 'rgba(35,24,20,0.32)';
+    ctx.lineWidth = heavy ? 1.8 : 1.1;
+    ctx.lineCap = 'round';
+    const rays = heavy ? 5 : 3;
     for (let i = 0; i < rays; i++) {
-      const a = (i / rays) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
-      let cx = u, cy = v;
+      const a = (i / rays) * Math.PI * 2 + (Math.random() - 0.5) * 0.6;
+      const len = r * (0.45 + Math.random() * 0.45);
+      let cx = u + Math.cos(a) * r * 0.14;
+      let cy = v + Math.sin(a) * r * 0.14;
       ctx.beginPath(); ctx.moveTo(cx, cy);
-      for (let s = 0; s < 4; s++) {
-        cx += Math.cos(a + (Math.random() - 0.5) * 0.35) * r * 0.38;
-        cy += Math.sin(a + (Math.random() - 0.5) * 0.35) * r * 0.38;
-        ctx.lineTo(cx, cy);
-      }
+      cx += Math.cos(a + (Math.random() - 0.5) * 0.25) * len * 0.5;
+      cy += Math.sin(a + (Math.random() - 0.5) * 0.25) * len * 0.5;
+      ctx.lineTo(cx, cy);
+      cx += Math.cos(a + (Math.random() - 0.5) * 0.35) * len * 0.5;
+      cy += Math.sin(a + (Math.random() - 0.5) * 0.35) * len * 0.5;
+      ctx.lineTo(cx, cy);
       ctx.stroke();
     }
     ctx.restore();
     tex.needsUpdate = true;
-
-    if (heavy && holes.length < 32) {
-      const hole = new THREE.Mesh(
-        new THREE.CylinderGeometry(rad * 0.46, rad * 0.56, 0.12, 12),
-        new THREE.MeshBasicMaterial({ color: 0x05060a })
-      );
-      hole.position.set(x, 0.04, z);
-      boardGroup.add(hole);
-      holes.push(hole);
-    }
   }
 
   function stampSkid(x1, z1, x2, z2, skin = 'marble') {
     const u1 = (x1 / boardW + 0.5) * canvas.width, v1 = (z1 / boardD + 0.5) * canvas.height;
     const u2 = (x2 / boardW + 0.5) * canvas.width, v2 = (z2 / boardD + 0.5) * canvas.height;
     ctx.save();
-    ctx.strokeStyle = skin === 'ice' ? 'rgba(224,242,254,0.42)' : 'rgba(18,12,10,0.32)';
-    ctx.lineWidth = 8.0; ctx.lineCap = 'round';
+    ctx.strokeStyle = skin === 'ice' ? 'rgba(224,242,254,0.28)' : 'rgba(28,20,16,0.14)';
+    ctx.lineWidth = 4.0; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(u1, v1); ctx.lineTo(u2, v2); ctx.stroke();
     ctx.restore();
     tex.needsUpdate = true;
