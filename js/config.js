@@ -6,6 +6,21 @@ import { buildPieceMesh, makePieceMaterial } from './pieces.js';
 import { createFxAudio } from './fx-audio.js';
 import { createNetClient } from './net.js';
 
+function showFatalError(err) {
+  console.error(err);
+  let box = document.getElementById('fatalErrBox');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'fatalErrBox';
+    box.style.cssText = 'position:fixed;inset:12px;z-index:99999;background:rgba(20,10,15,0.95);color:#fecaca;border:1px solid #ef4444;border-radius:12px;padding:14px;font:13px/1.4 monospace;overflow:auto;white-space:pre-wrap;';
+    document.body.appendChild(box);
+  }
+  box.textContent = 'Ошибка запуска game.js:\n' + (err?.stack || err?.message || String(err));
+}
+
+window.addEventListener('error', (e) => showFatalError(e.error || e.message));
+window.addEventListener('unhandledrejection', (e) => showFatalError(e.reason));
+
 const statusEl = document.getElementById('status');
 const scoreEl = document.getElementById('score');
 const skillBadge = document.getElementById('skillBadge');
@@ -162,6 +177,45 @@ function ensureExtraControls() {
   }
 }
 
+function readGridSettings() {
+  return {
+    cols: Math.max(4, Math.min(12, parseInt(document.getElementById('cfgCols')?.value || '8', 10) || 8)),
+    rows: Math.max(5, Math.min(14, parseInt(document.getElementById('cfgRows')?.value || '10', 10) || 10)),
+    scale: parseFloat(document.getElementById('cfgScale')?.value || '1') || 1
+  };
+}
+function readTeamCounts(prefix) {
+  const readCnt = (id, def) => {
+    const raw = parseInt(document.getElementById(id)?.value ?? String(def), 10);
+    return Number.isFinite(raw) ? Math.max(0, Math.min(10, raw)) : def;
+  };
+  return {
+    queens: readCnt(prefix + 'Queen', 1),
+    rooks: readCnt(prefix + 'Rook', 2),
+    knights: readCnt(prefix + 'Knight', 2),
+    bishops: readCnt(prefix + 'Bishop', 2),
+    pawns: readCnt(prefix + 'Pawn', 8)
+  };
+}
+function buildArmyList(counts) {
+  const list = [];
+  const take = (type, n) => { for (let i = 0; i < Math.max(0, n); i++) list.push(type); };
+  const halfRooks = Math.floor(counts.rooks / 2);
+  const halfKnights = Math.floor(counts.knights / 2);
+  const halfBishops = Math.floor(counts.bishops / 2);
+
+  take('rook', halfRooks);
+  take('knight', halfKnights);
+  take('bishop', halfBishops);
+  take('queen', counts.queens);
+  list.push('king');
+  take('bishop', counts.bishops - halfBishops);
+  take('knight', counts.knights - halfKnights);
+  take('rook', counts.rooks - halfRooks);
+  take('pawn', counts.pawns);
+  return list;
+}
+
 function getRoomSnapshot() {
   return {
     ruleMode, mapChoice, skinChoice, controlMode, oppMode, difficultyKey,
@@ -186,22 +240,22 @@ function applyRoomSnapshot(snap) {
   cinemaMode = snap.cinemaMode !== undefined ? Boolean(snap.cinemaMode) : cinemaMode;
   multiMoveEnabled = Boolean(snap.multiMoveEnabled);
 
-  if (snap.cols) document.getElementById('cfgCols').value = snap.cols;
-  if (snap.rows) document.getElementById('cfgRows').value = snap.rows;
-  if (snap.scale) document.getElementById('cfgScale').value = snap.scale;
+  if (snap.cols && document.getElementById('cfgCols')) document.getElementById('cfgCols').value = snap.cols;
+  if (snap.rows && document.getElementById('cfgRows')) document.getElementById('cfgRows').value = snap.rows;
+  if (snap.scale && document.getElementById('cfgScale')) document.getElementById('cfgScale').value = snap.scale;
   if (snap.w) {
-    document.getElementById('wQueen').value = snap.w.queens;
-    document.getElementById('wRook').value = snap.w.rooks;
-    document.getElementById('wKnight').value = snap.w.knights;
-    document.getElementById('wBishop').value = snap.w.bishops;
-    document.getElementById('wPawn').value = snap.w.pawns;
+    if (document.getElementById('wQueen')) document.getElementById('wQueen').value = snap.w.queens;
+    if (document.getElementById('wRook')) document.getElementById('wRook').value = snap.w.rooks;
+    if (document.getElementById('wKnight')) document.getElementById('wKnight').value = snap.w.knights;
+    if (document.getElementById('wBishop')) document.getElementById('wBishop').value = snap.w.bishops;
+    if (document.getElementById('wPawn')) document.getElementById('wPawn').value = snap.w.pawns;
   }
   if (snap.b) {
-    document.getElementById('bQueen').value = snap.b.queens;
-    document.getElementById('bRook').value = snap.b.rooks;
-    document.getElementById('bKnight').value = snap.b.knights;
-    document.getElementById('bBishop').value = snap.b.bishops;
-    document.getElementById('bPawn').value = snap.b.pawns;
+    if (document.getElementById('bQueen')) document.getElementById('bQueen').value = snap.b.queens;
+    if (document.getElementById('bRook')) document.getElementById('bRook').value = snap.b.rooks;
+    if (document.getElementById('bKnight')) document.getElementById('bKnight').value = snap.b.knights;
+    if (document.getElementById('bBishop')) document.getElementById('bBishop').value = snap.b.bishops;
+    if (document.getElementById('bPawn')) document.getElementById('bPawn').value = snap.b.pawns;
   }
 
   const setActive = (sel, attr, val) => document.querySelectorAll(sel).forEach(b => b.classList.toggle('active', b.dataset[attr] === val));
@@ -266,7 +320,7 @@ async function toggleVoiceChat() {
       peerConn = null;
     }
   } catch (_) {
-    netStatusEl.textContent = 'Нет доступа к микрофону';
+    if (netStatusEl) netStatusEl.textContent = 'Нет доступа к микрофону';
   }
 }
 
@@ -301,39 +355,43 @@ let tutCamPos = new THREE.Vector3(0, 14, 13), tutCamLook = new THREE.Vector3(0, 
 
 function updateTutorialUI() {
   const s = TUT_STEPS[tutorialIdx];
-  tutStepEl.textContent = s.step; tutTitleEl.textContent = s.title; tutTextEl.textContent = s.text; tutNextBtn.textContent = s.btn;
+  if (tutStepEl) tutStepEl.textContent = s.step;
+  if (tutTitleEl) tutTitleEl.textContent = s.title;
+  if (tutTextEl) tutTextEl.textContent = s.text;
+  if (tutNextBtn) tutNextBtn.textContent = s.btn;
   speakTutorialStep(s.text);
 }
 function startTutorial() {
-  tutorialActive = true; tutorialIdx = 0; menuEl.classList.add('hidden'); document.body.classList.remove('menu-open');
+  tutorialActive = true; tutorialIdx = 0;
+  menuEl?.classList.add('hidden'); document.body.classList.remove('menu-open');
   controlMode = 'grab';
   document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === 'grab'));
-  initRound(); updateTutorialUI(); tutHud.classList.add('active');
+  initRound(); updateTutorialUI(); tutHud?.classList.add('active');
 }
-function endTutorial() { tutorialActive = false; tutHud.classList.remove('active'); stopTutorialVoice(); }
-tutNextBtn.onclick = () => { fx.ensureAudio(); if (tutorialIdx < TUT_STEPS.length - 1) { tutorialIdx++; updateTutorialUI(); } else endTutorial(); };
-tutSkipBtn.onclick = () => { fx.ensureAudio(); endTutorial(); };
+function endTutorial() { tutorialActive = false; tutHud?.classList.remove('active'); stopTutorialVoice(); }
+if (tutNextBtn) tutNextBtn.onclick = () => { fx.ensureAudio(); if (tutorialIdx < TUT_STEPS.length - 1) { tutorialIdx++; updateTutorialUI(); } else endTutorial(); };
+if (tutSkipBtn) tutSkipBtn.onclick = () => { fx.ensureAudio(); endTutorial(); };
 if (tutVoiceBtn) tutVoiceBtn.onclick = () => { voiceEnabled = !voiceEnabled; tutVoiceBtn.classList.toggle('active', voiceEnabled); tutVoiceBtn.textContent = voiceEnabled ? '🎙️ Голос' : '🔇 Без голоса'; if (!voiceEnabled) stopTutorialVoice(); else speakTutorialStep(TUT_STEPS[tutorialIdx]?.text || ''); };
 if (tutRepeatBtn) tutRepeatBtn.onclick = () => { voiceEnabled = true; tutVoiceBtn?.classList.add('active'); speakTutorialStep(TUT_STEPS[tutorialIdx]?.text || ''); };
 window.addEventListener('start-tutorial', startTutorial);
 
 const net = createNetClient((msg) => {
-  if (msg.type === 'status') { netStatusEl.textContent = msg.text; return; }
+  if (msg.type === 'status') { if (netStatusEl) netStatusEl.textContent = msg.text; return; }
   if (msg.type === 'joined') {
     onlineActive = true;
     myNetTeam = msg.role === 'black' ? 1 : 0;
     oppMode = 'pvp';
     document.querySelectorAll('.opp-btn').forEach(x => x.classList.toggle('active', x.dataset.opp === 'pvp'));
-    netStatusEl.textContent = `Комната ${msg.roomId} · ты ${myNetTeam === 0 ? 'Белые' : 'Чёрные'} (${msg.players}/2)`;
+    if (netStatusEl) netStatusEl.textContent = `Комната ${msg.roomId} · ты ${myNetTeam === 0 ? 'Белые' : 'Чёрные'} (${msg.players}/2)`;
     syncRoomState(true);
     updateUI();
   }
   if (msg.type === 'peer_joined') {
-    netStatusEl.textContent = `Комната ${net.getRoomId()} · игроков: ${msg.players}/2`;
+    if (netStatusEl) netStatusEl.textContent = `Комната ${net.getRoomId()} · игроков: ${msg.players}/2`;
     syncRoomState(true);
   }
   if (msg.type === 'peer_left') {
-    netStatusEl.textContent = `Комната ${net.getRoomId()} · игроков: ${msg.players}/2`;
+    if (netStatusEl) netStatusEl.textContent = `Комната ${net.getRoomId()} · игроков: ${msg.players}/2`;
   }
   if (msg.type === 'remote_move' && msg.payload) {
     applyRemoteMove(msg.payload);
@@ -341,10 +399,7 @@ const net = createNetClient((msg) => {
 });
 
 async function applyRemoteMove(payload) {
-  if (payload.kind === 'room_state' && payload.state) {
-    applyRoomSnapshot(payload.state);
-    return;
-  }
+  if (payload.kind === 'room_state' && payload.state) { applyRoomSnapshot(payload.state); return; }
   if (payload.kind === 'rtc_offer' && payload.sdp) {
     const pc = await createPeerConnection();
     await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
@@ -425,45 +480,6 @@ async function initGyroAlways() {
   } catch (_) {}
 }
 
-function readGridSettings() {
-  return {
-    cols: Math.max(4, Math.min(12, parseInt(document.getElementById('cfgCols')?.value || '8', 10) || 8)),
-    rows: Math.max(5, Math.min(14, parseInt(document.getElementById('cfgRows')?.value || '10', 10) || 10)),
-    scale: parseFloat(document.getElementById('cfgScale')?.value || '1') || 1
-  };
-}
-function readTeamCounts(prefix) {
-  const readCnt = (id, def) => {
-    const raw = parseInt(document.getElementById(id)?.value ?? String(def), 10);
-    return Number.isFinite(raw) ? Math.max(0, Math.min(10, raw)) : def;
-  };
-  return {
-    queens: readCnt(prefix + 'Queen', 1),
-    rooks: readCnt(prefix + 'Rook', 2),
-    knights: readCnt(prefix + 'Knight', 2),
-    bishops: readCnt(prefix + 'Bishop', 2),
-    pawns: readCnt(prefix + 'Pawn', 8)
-  };
-}
-function buildArmyList(counts) {
-  const list = [];
-  const take = (type, n) => { for (let i = 0; i < Math.max(0, n); i++) list.push(type); };
-  const halfRooks = Math.floor(counts.rooks / 2);
-  const halfKnights = Math.floor(counts.knights / 2);
-  const halfBishops = Math.floor(counts.bishops / 2);
-
-  take('rook', halfRooks);
-  take('knight', halfKnights);
-  take('bishop', halfBishops);
-  take('queen', counts.queens);
-  list.push('king');
-  take('bishop', counts.bishops - halfBishops);
-  take('knight', counts.knights - halfKnights);
-  take('rook', counts.rooks - halfRooks);
-  take('pawn', counts.pawns);
-  return list;
-}
-
 function addPiece(team, type, x, z, gx = 0, gz = 0) {
   const s = SPECS[type], b = buildPieceMesh(type, team, currentSkinKey);
   b.group.position.set(x, 0, z); boardGroup.add(b.group);
@@ -510,9 +526,9 @@ function applyDamageVisuals(p, nx, nz, heavy) {
 function shatterPiece(p, nx, nz) {
   if (!p.alive) return;
   p.alive = false; p.mesh.visible = false; combo++;
-  comboPop.textContent = `x${combo}`; comboPop.style.opacity = combo > 1 ? '1' : '0';
+  if (comboPop) { comboPop.textContent = `x${combo}`; comboPop.style.opacity = combo > 1 ? '1' : '0'; }
   clearTimeout(comboTimeoutId);
-  comboTimeoutId = setTimeout(() => { comboPop.style.opacity = '0'; }, 900);
+  comboTimeoutId = setTimeout(() => { if (comboPop) comboPop.style.opacity = '0'; }, 900);
   hitstop = Math.max(hitstop, p.type === 'king' ? 0.06 : 0.03);
   boardDip = Math.max(boardDip, p.type === 'king' ? 0.24 : 0.12);
   triggerCinemaImpact(p.x, p.z, true);
@@ -525,8 +541,8 @@ function shatterPiece(p, nx, nz) {
 }
 
 function updateUI() {
-  scoreEl.textContent = `${score[0]}:${score[1]}`;
-  if (!gameOver) {
+  if (scoreEl) scoreEl.textContent = `${score[0]}:${score[1]}`;
+  if (!gameOver && statusEl) {
     const diffName = DIFFICULTIES[difficultyKey]?.label || 'Средний';
     const side = turn === 0 ? 'Белые' : (oppMode === 'bot' ? `Бот · ${diffName}` : 'Чёрные');
     const multiTag = multiMoveEnabled ? ' · серия' : '';
@@ -542,7 +558,9 @@ function initRound() {
   boardSys.setGridConfig(cols, rows, scale); resolveThemeForRound();
   const { boardW, halfW, halfD } = boardSys.getMetrics();
   waitingTurn = false; turnTimer = 0; botStuckTimer = 0; botTurnDone = false; gameOver = false; turn = 0; botTimer = 0; hitstop = 0; combo = 0; boardDip = 0; sideLift = 0; camShake = 0; slowMoTimer = 0; cineZoom = 0;
-  knightAimGroup.visible = false; selectRing.visible = false; powerBarWrap.style.opacity = '0'; overlay.style.display = 'none';
+  knightAimGroup.visible = false; selectRing.visible = false;
+  if (powerBarWrap) powerBarWrap.style.opacity = '0';
+  if (overlay) overlay.style.display = 'none';
 
   const wList = buildArmyList(readTeamCounts('w'));
   const bList = buildArmyList(readTeamCounts('b'));
@@ -570,8 +588,15 @@ function initRound() {
 
 function resetMenuToDefault() {
   ruleMode = 'smash'; controlMode = 'grab'; oppMode = 'bot'; difficultyKey = 'normal'; mapChoice = 'classic'; skinChoice = 'marble'; showHpBars = false; cinemaMode = true; multiMoveEnabled = false; manualYaw = 0;
-  document.getElementById('cfgCols').value = '8'; document.getElementById('cfgRows').value = '10'; document.getElementById('cfgScale').value = '1';
-  for (const pre of ['w', 'b']) { document.getElementById(pre + 'Queen').value = '1'; document.getElementById(pre + 'Rook').value = '2'; document.getElementById(pre + 'Knight').value = '2'; document.getElementById(pre + 'Bishop').value = '2'; document.getElementById(pre + 'Pawn').value = '8'; }
+  if (document.getElementById('cfgCols')) document.getElementById('cfgCols').value = '8';
+  if (document.getElementById('cfgRows')) document.getElementById('cfgRows').value = '10';
+  if (document.getElementById('cfgScale')) document.getElementById('cfgScale').value = '1';
+  for (const pre of ['w', 'b']) {
+    for (const [k, v] of [['Queen', '1'], ['Rook', '2'], ['Knight', '2'], ['Bishop', '2'], ['Pawn', '8']]) {
+      const el = document.getElementById(pre + k);
+      if (el) el.value = v;
+    }
+  }
   const setActive = (sel, attr, val) => document.querySelectorAll(sel).forEach(b => b.classList.toggle('active', b.dataset[attr] === val));
   setActive('.rule-btn', 'rule', ruleMode); setActive('.mode-btn', 'mode', controlMode); setActive('.opp-btn', 'opp', oppMode); setActive('.diff-btn', 'diff', difficultyKey); setActive('.map-btn', 'map', mapChoice); setActive('.skin-btn', 'skin', skinChoice);
   document.querySelectorAll('.size-btn').forEach(b => b.classList.toggle('active', b.dataset.cols === '8' && b.dataset.rows === '10'));
@@ -646,14 +671,12 @@ function canControlTeam(team) {
   if (onlineActive) return myNetTeam === team && (multiMoveEnabled || turn === team);
   return team === turn;
 }
-function isSideInvertedForPull() {
-  if (onlineActive) return myNetTeam === 1;
-  return false;
-}
+function isSideInvertedForPull() { return onlineActive && myNetTeam === 1; }
 
 renderer.domElement.addEventListener('pointerdown', (e) => {
   initGyroAlways(); fx.ensureAudio();
-  if (!menuEl.classList.contains('hidden') || tutorialActive || gameOver) return;
+  if (menuEl && !menuEl.classList.contains('hidden')) return;
+  if (tutorialActive || gameOver) return;
   if (controlMode !== 'free' && ((oppMode === 'bot' && turn === 1) || (!multiMoveEnabled && waitingTurn))) return;
   const hit = rayToBoard(e.clientX, e.clientY); if (!hit) return;
   const { boardW, boardD, halfW, halfD, cols, rows } = boardSys.getMetrics();
@@ -664,23 +687,29 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
     const own = pieces.find(p => p.alive && !p.falling && canControlTeam(p.team) && p.gx === gx && p.gz === gz);
     if (own && own !== selectedChessPiece) {
       selectedChessPiece = own; selectRing.visible = true; selectRing.position.set(own.x, 0.08, own.z);
-      skillBadge.textContent = SPECS[own.type].name + ' · выбери клетку'; skillBadge.style.opacity = '1';
+      if (skillBadge) { skillBadge.textContent = SPECS[own.type].name + ' · выбери клетку'; skillBadge.style.opacity = '1'; }
       return;
     }
     if (selectedChessPiece && isChessMoveLegal(selectedChessPiece, gx, gz)) {
       executeChessMove(selectedChessPiece, gx, gz);
-      selectedChessPiece = null; selectRing.visible = false; skillBadge.style.opacity = '0';
+      selectedChessPiece = null; selectRing.visible = false; if (skillBadge) skillBadge.style.opacity = '0';
       return;
     }
-    selectedChessPiece = null; selectRing.visible = false; skillBadge.style.opacity = '0';
+    selectedChessPiece = null; selectRing.visible = false; if (skillBadge) skillBadge.style.opacity = '0';
     return;
   }
   let best = null, bestD = 1.85;
   for (const p of pieces) { if (!p.alive || p.falling || !canControlTeam(p.team)) continue; const d = Math.hypot(hit.x - p.x, hit.z - p.z); if (d < bestD) { best = p; bestD = d; } }
   if (!best) return;
   activePiece = best; selectRing.visible = true; selectRing.position.set(best.x, 0.08, best.z);
-  if (controlMode === 'pull') { pullStart = { x: e.clientX, y: e.clientY }; pullCur = { ...pullStart }; skillBadge.textContent = SPECS[best.type].name + ' · тяни и отпусти'; skillBadge.style.opacity = '1'; }
-  else { best.grabbed = true; best.vx = 0; best.vz = 0; best.targetX = best.x; best.targetZ = best.z; lastHit = hit.clone(); lastTimePtr = performance.now(); throwVx = 0; throwVz = 0; skillBadge.textContent = SPECS[best.type].name; skillBadge.style.opacity = '1'; }
+  if (controlMode === 'pull') {
+    pullStart = { x: e.clientX, y: e.clientY }; pullCur = { ...pullStart };
+    if (skillBadge) { skillBadge.textContent = SPECS[best.type].name + ' · тяни и отпусти'; skillBadge.style.opacity = '1'; }
+  } else {
+    best.grabbed = true; best.vx = 0; best.vz = 0; best.targetX = best.x; best.targetZ = best.z;
+    lastHit = hit.clone(); lastTimePtr = performance.now(); throwVx = 0; throwVz = 0;
+    if (skillBadge) { skillBadge.textContent = SPECS[best.type].name; skillBadge.style.opacity = '1'; }
+  }
 });
 
 window.addEventListener('pointermove', (e) => {
@@ -692,7 +721,8 @@ window.addEventListener('pointermove', (e) => {
     let dx = pullStart.x - e.clientX, dz = pullStart.y - e.clientY;
     if (isSideInvertedForPull()) { dx = -dx; dz = -dz; }
     const ratio = Math.min(1, Math.hypot(dx, dz) / 160);
-    powerBarWrap.style.opacity = ratio > 0.08 ? '1' : '0'; powerBar.style.width = `${Math.round(ratio * 100)}%`;
+    if (powerBarWrap) powerBarWrap.style.opacity = ratio > 0.08 ? '1' : '0';
+    if (powerBar) powerBar.style.width = `${Math.round(ratio * 100)}%`;
     for (const d of trajDots) d.visible = false; knightAimGroup.visible = false;
     if (ratio < 0.08) return;
     if (activePiece.type === 'knight') { const { endX, endZ } = computeKnightL(activePiece, dx, dz, ratio); kDot.position.set(endX, 0.09, endZ); knightAimGroup.visible = true; }
@@ -710,7 +740,9 @@ window.addEventListener('pointermove', (e) => {
 
 const onUp = () => {
   if (!activePiece) return;
-  const p = activePiece; activePiece = null; selectRing.visible = false; skillBadge.style.opacity = '0'; powerBarWrap.style.opacity = '0';
+  const p = activePiece; activePiece = null; selectRing.visible = false;
+  if (skillBadge) skillBadge.style.opacity = '0';
+  if (powerBarWrap) powerBarWrap.style.opacity = '0';
   for (const d of trajDots) d.visible = false; knightAimGroup.visible = false;
   const { halfW, halfD } = boardSys.getMetrics();
   if (controlMode === 'pull') {
@@ -739,39 +771,40 @@ const onUp = () => {
 };
 window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp);
 
+const bindClick = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
 document.querySelectorAll('.rule-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.rule-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); ruleMode = b.dataset.rule; initRound(); syncRoomState(true); });
 document.querySelectorAll('.mode-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.mode-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); controlMode = b.dataset.mode; updateUI(); syncRoomState(true); });
 document.querySelectorAll('.opp-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.opp-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); oppMode = b.dataset.opp; updateUI(); syncRoomState(true); });
 document.querySelectorAll('.map-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.map-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); mapChoice = b.dataset.map; resolveThemeForRound(); initRound(); syncRoomState(true); });
 document.querySelectorAll('.skin-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.skin-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); skinChoice = b.dataset.skin; initRound(); syncRoomState(true); });
-document.querySelectorAll('.size-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.size-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); document.getElementById('cfgCols').value = b.dataset.cols; document.getElementById('cfgRows').value = b.dataset.rows; initRound(); syncRoomState(true); });
+document.querySelectorAll('.size-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.size-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); if (document.getElementById('cfgCols')) document.getElementById('cfgCols').value = b.dataset.cols; if (document.getElementById('cfgRows')) document.getElementById('cfgRows').value = b.dataset.rows; initRound(); syncRoomState(true); });
 for (const id of ['cfgCols', 'cfgRows', 'cfgScale', 'wQueen', 'wRook', 'wKnight', 'wBishop', 'wPawn', 'bQueen', 'bRook', 'bKnight', 'bBishop', 'bPawn']) {
   const el = document.getElementById(id);
   if (el) el.addEventListener('change', () => { initRound(); syncRoomState(true); });
 }
 
-document.getElementById('btnNetConnect').onclick = () => { net.connect(netRoomInput.value, netWsInput.value); };
-document.getElementById('btnNetCopy').onclick = () => {
+bindClick('btnNetConnect', () => net.connect(netRoomInput?.value, netWsInput?.value));
+bindClick('btnNetCopy', () => {
   const link = net.buildInviteLink();
-  netRoomInput.value = net.getRoomId();
+  if (netRoomInput) netRoomInput.value = net.getRoomId();
   navigator.clipboard?.writeText(link).catch(() => {});
-  netStatusEl.textContent = `Ссылка скопирована: ${link}`;
-};
+  if (netStatusEl) netStatusEl.textContent = `Ссылка скопирована: ${link}`;
+});
 
 if (btnToggleHp) btnToggleHp.onclick = () => { showHpBars = !showHpBars; syncToggles(); syncRoomState(true); };
 if (btnToggleCinema) btnToggleCinema.onclick = () => { cinemaMode = !cinemaMode; if (!cinemaMode) { slowMoTimer = 0; cineZoom = 0; } syncToggles(); syncRoomState(true); };
-document.getElementById('btnResetMenu').onclick = resetMenuToDefault;
-document.getElementById('btnMenuFlip').onclick = () => { manualYaw = (manualYaw + Math.PI) % (Math.PI * 2); };
-document.getElementById('btnMenuFs').onclick = async () => { menuEl.classList.add('hidden'); document.body.classList.remove('menu-open'); document.body.classList.add('cinema'); try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); } catch (_) {} };
-btnSound.onclick = () => { const nextMuted = !fx.isMuted(); fx.setMuted(nextMuted); btnSound.textContent = nextMuted ? '🔇' : '🔊'; btnSound.classList.toggle('active', !nextMuted); if (!nextMuted) fx.playSound('clack', 0.5, 1.8, currentSkinKey); };
-document.getElementById('btnFlipBoard').onclick = () => { manualYaw = (manualYaw + Math.PI) % (Math.PI * 2); };
-document.getElementById('btnPlay').onclick = () => { fx.ensureAudio(); endTutorial(); menuEl.classList.add('hidden'); document.body.classList.remove('menu-open'); initRound(); syncRoomState(true); };
-document.getElementById('btnMenu').onclick = () => { endTutorial(); overlay.style.display = 'none'; gameOver = false; menuEl.classList.remove('hidden'); document.body.classList.add('menu-open'); };
-document.getElementById('btnOverlayMenu').onclick = () => { overlay.style.display = 'none'; gameOver = false; menuEl.classList.remove('hidden'); document.body.classList.add('menu-open'); };
-document.getElementById('btnReset').onclick = () => { overlay.style.display = 'none'; initRound(); };
-document.getElementById('btnAgain').onclick = () => { overlay.style.display = 'none'; initRound(); };
-document.getElementById('btnFs').onclick = async () => { document.body.classList.add('cinema'); try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); } catch (_) {} };
-document.getElementById('exitCinema').onclick = async () => { document.body.classList.remove('cinema'); try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (_) {} };
+bindClick('btnResetMenu', resetMenuToDefault);
+bindClick('btnMenuFlip', () => { manualYaw = (manualYaw + Math.PI) % (Math.PI * 2); });
+bindClick('btnMenuFs', async () => { menuEl?.classList.add('hidden'); document.body.classList.remove('menu-open'); document.body.classList.add('cinema'); try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); } catch (_) {} });
+if (btnSound) btnSound.onclick = () => { const nextMuted = !fx.isMuted(); fx.setMuted(nextMuted); btnSound.textContent = nextMuted ? '🔇' : '🔊'; btnSound.classList.toggle('active', !nextMuted); if (!nextMuted) fx.playSound('clack', 0.5, 1.8, currentSkinKey); };
+bindClick('btnFlipBoard', () => { manualYaw = (manualYaw + Math.PI) % (Math.PI * 2); });
+bindClick('btnPlay', () => { fx.ensureAudio(); endTutorial(); menuEl?.classList.add('hidden'); document.body.classList.remove('menu-open'); initRound(); syncRoomState(true); });
+bindClick('btnMenu', () => { endTutorial(); if (overlay) overlay.style.display = 'none'; gameOver = false; menuEl?.classList.remove('hidden'); document.body.classList.add('menu-open'); });
+bindClick('btnOverlayMenu', () => { if (overlay) overlay.style.display = 'none'; gameOver = false; menuEl?.classList.remove('hidden'); document.body.classList.add('menu-open'); });
+bindClick('btnReset', () => { if (overlay) overlay.style.display = 'none'; initRound(); });
+bindClick('btnAgain', () => { if (overlay) overlay.style.display = 'none'; initRound(); });
+bindClick('btnFs', async () => { document.body.classList.add('cinema'); try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); } catch (_) {} });
+bindClick('exitCinema', async () => { document.body.classList.remove('cinema'); try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (_) {} });
 
 let lastTime = performance.now();
 function animate(now) {
@@ -849,7 +882,7 @@ function animate(now) {
           if (vn < -1.0) {
             const imp = Math.min(14.5, -(1 + Math.min(a.bounce, b.bounce) * 0.62) * vn / (1 / a.mass + 1 / b.mass) * mapCfg.scatterMul);
             if (!a.grabbed) { a.vx -= (imp / a.mass) * nx * 0.78; a.vz -= (imp / a.mass) * nz * 0.78; a.vTiltX += nz * Math.min(4.8, Math.abs(vn) * 0.44); a.vTiltZ -= nx * Math.min(4.8, Math.abs(vn) * 0.44); a.vRotY += (nx - nz) * Math.min(6, Math.abs(vn) * 0.5); }
-            if (!b.grabbed) { b.vx += (imp / b.mass) * nx * 0.78; b.vz += (imp / b.mass) * nz * 0.78; b.vTiltX -= nz * Math.min(4.8, Math.abs(vn) * 0.44); b.vTiltZ += nx * Math.min(4.8, Math.abs(vn) * 0.44); b.vRotY -= (nx - nz) * Math.min(6, Math.abs(vn) * 0.5); }
+            if (!b.grabbed) { b.vx += (imp / b.mass) * nx * 0.78; b.vz += (imp / b.mass) * nz * 0.78; a.vTiltX -= nz * Math.min(4.8, Math.abs(vn) * 0.44); b.vTiltZ += nx * Math.min(4.8, Math.abs(vn) * 0.44); b.vRotY -= (nx - nz) * Math.min(6, Math.abs(vn) * 0.5); }
             if (s === 0 && Math.abs(vn) > 2.0) {
               const cx = (a.x + b.x) * 0.5, cz = (a.z + b.z) * 0.5, heavy = Math.abs(vn) > 6.0;
               if (heavy) triggerCinemaImpact(cx, cz, false);
@@ -874,21 +907,17 @@ function animate(now) {
     if (!p.alive) continue;
     if (p.falling) {
       p.vy -= 38 * dt;
-      p.x += p.vx * dt * 0.82;
-      p.z += p.vz * dt * 0.82;
-      p.y += p.vy * dt;
+      p.x += p.vx * dt * 0.82; p.z += p.vz * dt * 0.82; p.y += p.vy * dt;
       p.tiltX = Math.max(-1.45, Math.min(1.45, p.tiltX + p.fallRotX * dt));
       p.tiltZ = Math.max(-1.45, Math.min(1.45, p.tiltZ + p.fallRotZ * dt));
-      p.mesh.position.set(p.x, p.y, p.z);
-      p.mesh.rotation.set(p.tiltX, p.rotY, p.tiltZ);
+      p.mesh.position.set(p.x, p.y, p.z); p.mesh.rotation.set(p.tiltX, p.rotY, p.tiltZ);
       if (p.y < -9) { p.alive = false; p.mesh.visible = false; }
       continue;
     }
     const sp = Math.hypot(p.vx, p.vz); speedSum += sp;
     if (sp > 4.6 && Math.random() < 0.25) fx.spawnTrail(p.x, p.y, p.z, Math.min(1, sp / 12), currentMapKey, currentSkinKey);
     if (sp > 3.0 && now - lastSkidTime > 65 && Math.hypot(p.x - p.lastSkidX, p.z - p.lastSkidZ) > 0.65) {
-      lastSkidTime = now;
-      boardSys.stampSkid(p.lastSkidX, p.lastSkidZ, p.x, p.z, currentSkinKey);
+      lastSkidTime = now; boardSys.stampSkid(p.lastSkidX, p.lastSkidZ, p.x, p.z, currentSkinKey);
       p.lastSkidX = p.x; p.lastSkidZ = p.z;
     }
     if (sp < 0.18 && !p.grabbed) { p.vx = 0; p.vz = 0; } else if (!p.grabbed) moving++;
@@ -900,9 +929,15 @@ function animate(now) {
   }
   fx.updateScrapeSound(speedSum); fx.updateFx(dt, currentSkinKey);
 
-  if (!gameOver && !tutorialActive && menuEl.classList.contains('hidden')) {
+  if (!gameOver && !tutorialActive && (!menuEl || menuEl.classList.contains('hidden'))) {
     const k0 = pieces.some(p => p.alive && p.team === 0 && p.type === 'king'), k1 = pieces.some(p => p.alive && p.team === 1 && p.type === 'king');
-    if (!k0 || !k1) { gameOver = true; if (!k1) { score[0]++; winText.textContent = 'Белые победили!'; } else { score[1]++; winText.textContent = oppMode === 'bot' ? 'Бот победил!' : 'Чёрные победили!'; } updateUI(); overlay.style.display = 'flex'; }
+    if (!k0 || !k1) {
+      gameOver = true;
+      if (!k1) { score[0]++; if (winText) winText.textContent = 'Белые победили!'; }
+      else { score[1]++; if (winText) winText.textContent = oppMode === 'bot' ? 'Бот победил!' : 'Чёрные победили!'; }
+      updateUI();
+      if (overlay) overlay.style.display = 'flex';
+    }
   }
   const anyFalling = pieces.some(p => p.falling);
   const diff = DIFFICULTIES[difficultyKey] || DIFFICULTIES.normal;
@@ -912,23 +947,17 @@ function animate(now) {
   if (controlMode !== 'free' && !multiMoveEnabled && !tutorialActive && waitingTurn && !gameOver && !activePiece) {
     turnTimer += dt;
     if ((moving === 0 && !anyFalling) || turnTimer > 1.35) {
-      waitingTurn = false;
-      turnTimer = 0;
-      turn = 1 - turn;
-      botTimer = turn === 1 ? diff.thinkDelay : 0;
-      botStuckTimer = 0;
+      waitingTurn = false; turnTimer = 0; turn = 1 - turn;
+      botTimer = turn === 1 ? diff.thinkDelay : 0; botStuckTimer = 0;
       if (turn === 0) botTurnDone = false;
       updateUI();
     }
   }
 
   if (controlMode !== 'free' && !tutorialActive && !onlineActive && oppMode === 'bot' && turn === 1 && !gameOver && !activePiece && !waitingTurn && !botTurnDone) {
-    botTimer -= dt;
-    botStuckTimer += dt;
+    botTimer -= dt; botStuckTimer += dt;
     if ((botTimer <= 0 && moving === 0 && !anyFalling) || botStuckTimer > 3.2) {
-      botTurnDone = true;
-      botStuckTimer = 0;
-      botTimer = 999;
+      botTurnDone = true; botStuckTimer = 0; botTimer = 999;
       const bots = pieces.filter(p => p.alive && !p.falling && p.team === 1);
       const users = pieces.filter(p => p.alive && !p.falling && p.team === 0);
       if (bots.length && users.length) {
@@ -970,13 +999,9 @@ function animate(now) {
           s.vx = (dx / d) * sp; s.vz = (dz / d) * sp; s.vRotY += (Math.random() - 0.5) * 7;
           if (!multiMoveEnabled) { waitingTurn = true; turnTimer = 0; }
         }
-      } else {
-        waitingTurn = false; turn = 0; botTurnDone = false; updateUI();
-      }
+      } else { waitingTurn = false; turn = 0; botTurnDone = false; updateUI(); }
     }
-  } else {
-    botStuckTimer = 0;
-  }
+  } else { botStuckTimer = 0; }
 
   const aspect = window.innerWidth / window.innerHeight;
   if (tutorialActive && TUT_STEPS[tutorialIdx]?.cam) {
@@ -991,27 +1016,16 @@ function animate(now) {
     camera.up.set(0, 1, 0);
     let targetZoom = 0, targetLookX = 0, targetLookZ = 0.25;
     if (cinemaMode) {
-      if (activePiece && activePiece.alive) {
-        targetZoom = 1.6;
-        targetLookX = activePiece.x * 0.25;
-        targetLookZ = activePiece.z * 0.25;
-      } else if (slowMoTimer > 0) {
-        targetZoom = cineZoom;
-        targetLookX = cineFocusX;
-        targetLookZ = cineFocusZ;
-      }
+      if (activePiece && activePiece.alive) { targetZoom = 1.6; targetLookX = activePiece.x * 0.25; targetLookZ = activePiece.z * 0.25; }
+      else if (slowMoTimer > 0) { targetZoom = cineZoom; targetLookX = cineFocusX; targetLookZ = cineFocusZ; }
     }
-
-    const lerpZoom = 1 - Math.exp(-rawDt * 4.5);
-    const lerpLook = 1 - Math.exp(-rawDt * 5.5);
+    const lerpZoom = 1 - Math.exp(-rawDt * 4.5), lerpLook = 1 - Math.exp(-rawDt * 5.5);
     cineZoom += (targetZoom - cineZoom) * lerpZoom;
     cineLookX += (targetLookX - cineLookX) * lerpLook;
     cineLookZ += (targetLookZ - cineLookZ) * lerpLook;
     if (slowMoTimer <= 0) cineZoom *= Math.pow(0.25, rawDt);
 
-    camShake *= Math.pow(0.03, rawDt);
-    camPushX *= Math.pow(0.04, rawDt);
-    camPushZ *= Math.pow(0.04, rawDt);
+    camShake *= Math.pow(0.03, rawDt); camPushX *= Math.pow(0.04, rawDt); camPushZ *= Math.pow(0.04, rawDt);
     const shakeAmp = camShake * (slowMoTimer > 0 ? 0.22 : 0.55);
     _tmpVecA.set((Math.random() - 0.5) * shakeAmp, (Math.random() - 0.5) * shakeAmp * 0.6, (Math.random() - 0.5) * shakeAmp * 0.7);
     shakeVec.lerp(_tmpVecA, 1 - Math.exp(-rawDt * 18));
@@ -1022,29 +1036,26 @@ function animate(now) {
     const heightMul = isPortrait ? 1.04 : 0.92;
     const sideDir = onlineActive && myNetTeam === 1 ? -1 : 1;
 
-    _tmpVecA.set(
-      camPushX * 0.35 + cineLookX * 0.32 + shakeVec.x,
-      distCam * heightMul + shakeVec.y,
-      distCam * lowAngle * sideDir + camPushZ * 0.35 + cineLookZ * 0.28 + shakeVec.z
-    );
+    _tmpVecA.set(camPushX * 0.35 + cineLookX * 0.32 + shakeVec.x, distCam * heightMul + shakeVec.y, distCam * lowAngle * sideDir + camPushZ * 0.35 + cineLookZ * 0.28 + shakeVec.z);
     _tmpVecB.set(cineLookX * 0.8, 0.15, cineLookZ * 0.8);
 
     cineCamPos.lerp(_tmpVecA, 1 - Math.exp(-rawDt * 6.5));
     cineCamLook.lerp(_tmpVecB, 1 - Math.exp(-rawDt * 8.0));
 
-    camera.position.copy(cineCamPos);
-    camera.lookAt(cineCamLook);
-    tutCamPos.copy(camera.position);
-    tutCamLook.copy(cineCamLook);
+    camera.position.copy(cineCamPos); camera.lookAt(cineCamLook);
+    tutCamPos.copy(camera.position); tutCamLook.copy(cineCamLook);
   }
   renderer.render(scene, camera);
 }
 
-ensureExtraControls();
-netWsInput.value = net.getWsUrl();
-const qRoom = new URLSearchParams(location.search).get('room');
-if (qRoom) netRoomInput.value = qRoom;
-
-window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
-initRound();
-requestAnimationFrame(animate);
+try {
+  ensureExtraControls();
+  if (netWsInput) netWsInput.value = net.getWsUrl();
+  const qRoom = new URLSearchParams(location.search).get('room');
+  if (qRoom && netRoomInput) netRoomInput.value = qRoom;
+  window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+  initRound();
+  requestAnimationFrame(animate);
+} catch (err) {
+  showFatalError(err);
+}
