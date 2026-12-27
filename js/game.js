@@ -52,16 +52,16 @@ const _tmpRayHit = new THREE.Vector3();
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 260);
-const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.BasicShadowMap;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.28;
 document.body.appendChild(renderer.domElement);
 
 const sky = createSkyDome(); scene.add(sky.mesh);
 const pmrem = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene();
-envScene.add(new THREE.Mesh(new THREE.SphereGeometry(20, 10, 8), new THREE.MeshBasicMaterial({ color: 0x334155, side: THREE.BackSide })));
+envScene.add(new THREE.Mesh(new THREE.SphereGeometry(20, 12, 10), new THREE.MeshBasicMaterial({ color: 0x334155, side: THREE.BackSide })));
 const envLight1 = new THREE.Mesh(new THREE.PlaneGeometry(14, 6), new THREE.MeshBasicMaterial({ color: 0xfff3d6, side: THREE.DoubleSide }));
 envLight1.position.set(0, 12, 4); envLight1.rotation.x = Math.PI / 2; envScene.add(envLight1);
 const envTex = pmrem.fromScene(envScene, 0.04).texture;
@@ -69,7 +69,7 @@ scene.environment = envTex;
 pmrem.dispose();
 
 scene.add(new THREE.HemisphereLight(0xf8fafc, 0x261b38, 1.2));
-const keyLight = new THREE.DirectionalLight(0xfff1dc, 2.35); keyLight.position.set(7, 17, 9); keyLight.castShadow = true; keyLight.shadow.mapSize.set(512, 512); scene.add(keyLight);
+const keyLight = new THREE.DirectionalLight(0xfff1dc, 2.35); keyLight.position.set(7, 17, 9); keyLight.castShadow = true; keyLight.shadow.mapSize.set(1024, 1024); scene.add(keyLight);
 const rimLight = new THREE.PointLight(0xf97316, 2.9, 46); rimLight.position.set(-8, 6, -7); scene.add(rimLight);
 const warmLight = new THREE.PointLight(0xfbbf24, 2.5, 46); warmLight.position.set(8, 6, 7); scene.add(warmLight);
 const impactLight = new THREE.PointLight(0xf59e0b, 0, 10); impactLight.position.set(0, 2, 0); scene.add(impactLight);
@@ -771,7 +771,8 @@ function animate(now) {
   if (slowMoTimer > 0) slowMoTimer = Math.max(0, slowMoTimer - rawDt);
 
   const duo = isDuoMode();
-  const targetLift = duo ? (turn === 0 ? 1 : -1) : 0;
+  const activeSide = onlineActive && myNetTeam !== null ? (turn === myNetTeam ? 1 : -1) : (turn === 0 ? 1 : -1);
+  const targetLift = duo ? activeSide : 0;
   sideLift += (targetLift - sideLift) * (1 - Math.exp(-rawDt * 6.0));
 
   const timeMul = (cinemaMode && slowMoTimer > 0 && !tutorialActive) ? slowMoScale : 1;
@@ -784,8 +785,8 @@ function animate(now) {
   boardDip *= Math.pow(0.015, rawDt);
   parallaxX += (targetParallaxX - parallaxX) * Math.min(1, rawDt * 6);
   parallaxZ += (targetParallaxZ - parallaxZ) * Math.min(1, rawDt * 6);
-  boardGroup.position.y = -boardDip + Math.abs(sideLift) * 0.25;
-  boardGroup.rotation.set(parallaxZ + sideLift * 0.14, manualYaw, parallaxX);
+  boardGroup.position.y = -boardDip + Math.max(0, sideLift) * 0.22;
+  boardGroup.rotation.set(parallaxZ - sideLift * 0.12, manualYaw, parallaxX);
 
   if (activePiece && activePiece.grabbed && activePiece.alive) {
     const k = Math.min(1, dt * activePiece.grip);
@@ -800,7 +801,7 @@ function animate(now) {
   }
 
   const { halfW, halfD, cols, rows } = boardSys.getMetrics();
-  const mapCfg = MAPS[currentMapKey] || MAPS.classic, subSteps = 1, subDt = dt; let moving = 0, speedSum = 0;
+  const mapCfg = MAPS[currentMapKey] || MAPS.classic, subSteps = 2, subDt = dt / subSteps; let moving = 0, speedSum = 0;
   for (let s = 0; s < subSteps; s++) {
     for (const p of pieces) {
       if (!p.alive || p.falling || p.grabbed || p.isKnightJump) continue;
@@ -839,7 +840,7 @@ function animate(now) {
             const imp = Math.min(14.5, -(1 + Math.min(a.bounce, b.bounce) * 0.62) * vn / (1 / a.mass + 1 / b.mass) * mapCfg.scatterMul);
             if (!a.grabbed) { a.vx -= (imp / a.mass) * nx * 0.78; a.vz -= (imp / a.mass) * nz * 0.78; a.vTiltX += nz * Math.min(4.8, Math.abs(vn) * 0.44); a.vTiltZ -= nx * Math.min(4.8, Math.abs(vn) * 0.44); a.vRotY += (nx - nz) * Math.min(6, Math.abs(vn) * 0.5); }
             if (!b.grabbed) { b.vx += (imp / b.mass) * nx * 0.78; b.vz += (imp / b.mass) * nz * 0.78; b.vTiltX -= nz * Math.min(4.8, Math.abs(vn) * 0.44); b.vTiltZ += nx * Math.min(4.8, Math.abs(vn) * 0.44); b.vRotY -= (nx - nz) * Math.min(6, Math.abs(vn) * 0.5); }
-            if (Math.abs(vn) > 2.0) {
+            if (s === 0 && Math.abs(vn) > 2.0) {
               const cx = (a.x + b.x) * 0.5, cz = (a.z + b.z) * 0.5, heavy = Math.abs(vn) > 6.0;
               if (heavy) triggerCinemaImpact(cx, cz, false);
               fx.spawnSoftFX(cx, cz, Math.min(1.5, Math.abs(vn) / 8.5), currentMapKey, currentSkinKey);
@@ -874,7 +875,7 @@ function animate(now) {
       continue;
     }
     const sp = Math.hypot(p.vx, p.vz); speedSum += sp;
-    if (sp > 4.6 && Math.random() < 0.22) fx.spawnTrail(p.x, p.y, p.z, Math.min(1, sp / 12), currentMapKey, currentSkinKey);
+    if (sp > 4.6 && Math.random() < 0.25) fx.spawnTrail(p.x, p.y, p.z, Math.min(1, sp / 12), currentMapKey, currentSkinKey);
     if (sp > 3.0 && now - lastSkidTime > 65 && Math.hypot(p.x - p.lastSkidX, p.z - p.lastSkidZ) > 0.65) {
       lastSkidTime = now;
       boardSys.stampSkid(p.lastSkidX, p.lastSkidZ, p.x, p.z, currentSkinKey);
@@ -980,9 +981,9 @@ function animate(now) {
     shakeVec.lerp(_tmpVecA, 1 - Math.exp(-rawDt * 18));
 
     const isPortrait = aspect < 0.72;
-    const distCam = (isPortrait ? 24.2 : 16.4) - cineZoom;
+    const distCam = (isPortrait ? 19.2 : 16.4) - cineZoom;
     const lowAngle = cinemaMode && slowMoTimer > 0 ? 0.56 : 0.66;
-    const heightMul = isPortrait ? 1.06 : 0.92;
+    const heightMul = isPortrait ? 1.04 : 0.92;
     const sideDir = onlineActive && myNetTeam === 1 ? -1 : 1;
 
     _tmpVecA.set(
