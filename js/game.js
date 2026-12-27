@@ -33,14 +33,14 @@ const netRoomInput = document.getElementById('netRoom');
 const netStatusEl = document.getElementById('netStatus');
 
 const DIFFICULTIES = {
-  easy: { label: 'Лёгкий', powerMul: 0.62, jitter: 2.3, thinkDelay: 0.85, aimKingChance: 0.15, chessRandom: 0.72 },
-  normal: { label: 'Средний', powerMul: 0.86, jitter: 1.15, thinkDelay: 0.45, aimKingChance: 0.48, chessRandom: 0.35 },
-  hard: { label: 'Сложный', powerMul: 1.06, jitter: 0.42, thinkDelay: 0.25, aimKingChance: 0.82, chessRandom: 0.12 },
-  nightmare: { label: 'Кошмар', powerMul: 1.24, jitter: 0.14, thinkDelay: 0.15, aimKingChance: 0.98, chessRandom: 0.02 }
+  easy: { label: 'Лёгкий', powerMul: 0.68, jitter: 2.0, thinkDelay: 0.65, aimKingChance: 0.2, chessRandom: 0.65 },
+  normal: { label: 'Средний', powerMul: 0.92, jitter: 1.0, thinkDelay: 0.4, aimKingChance: 0.52, chessRandom: 0.3 },
+  hard: { label: 'Сложный', powerMul: 1.12, jitter: 0.35, thinkDelay: 0.22, aimKingChance: 0.85, chessRandom: 0.1 },
+  nightmare: { label: 'Кошмар', powerMul: 1.28, jitter: 0.12, thinkDelay: 0.14, aimKingChance: 0.98, chessRandom: 0.02 }
 };
 
 let ruleMode = 'smash', mapChoice = 'classic', currentMapKey = 'classic', skinChoice = 'marble', currentSkinKey = 'marble';
-let controlMode = 'pull', oppMode = 'bot', difficultyKey = 'normal', showHpBars = false, cinemaMode = true;
+let controlMode = 'grab', oppMode = 'bot', difficultyKey = 'normal', showHpBars = false, cinemaMode = true;
 let multiMoveEnabled = false, onlineActive = false, myNetTeam = null;
 
 let voiceChatOn = false, localStream = null, peerConn = null, remoteAudioEl = null, btnVoiceChat = null;
@@ -87,7 +87,7 @@ const kDot = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.32, 16), new THREE.Me
 kDot.rotation.x = -Math.PI / 2; kDot.position.y = 0.09; knightAimGroup.add(kDot); boardGroup.add(knightAimGroup);
 const trajDots = Array.from({ length: 12 }, () => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfbbf24 })); m.visible = false; boardGroup.add(m); return m; });
 
-let turn = 0, score = [0, 0], combo = 0, pieces = [], waitingTurn = false, turnTimer = 0, gameOver = false, botTimer = 0, hitstop = 0;
+let turn = 0, score = [0, 0], combo = 0, pieces = [], waitingTurn = false, turnTimer = 0, botStuckTimer = 0, gameOver = false, botTimer = 0, hitstop = 0;
 let manualYaw = 0, sideLift = 0, camPushX = 0, camPushZ = 0, camShake = 0, boardDip = 0;
 let slowMoTimer = 0, slowMoScale = 1, cineFocusX = 0, cineFocusZ = 0, cineZoom = 0, cineLookX = 0, cineLookZ = 0;
 let cineCamPos = new THREE.Vector3(0, 14, 13), cineCamLook = new THREE.Vector3(0, 0.25, 0), shakeVec = new THREE.Vector3();
@@ -291,10 +291,10 @@ function speakTutorialStep(text) {
 function stopTutorialVoice() { try { window.speechSynthesis?.cancel(); } catch (_) {} }
 
 const TUT_STEPS = [
-  { step: 'Обучение 1 / 4', title: 'Твои фигуры (белые)', text: 'Это твоя армия. Цель простая — выбить или разнести вражеского короля.', cam: { pos: [3.8, 6.2, 8.8], look: [0, 0.5, 3.6] }, btn: 'Дальше' },
-  { step: 'Обучение 2 / 4', title: 'Соперник (чёрные)', text: 'Напротив стоит бот или второй игрок. Он тоже бьёт — не зевай.', cam: { pos: [-4.2, 6.8, -1.6], look: [0, 0.6, -3.5] }, btn: 'Дальше' },
-  { step: 'Обучение 3 / 4', title: 'Хватай и швыряй', text: 'Зажми фигуру пальцем, подними и кинь в толпу врага или за край доски.', cam: { pos: [0.5, 8.4, 9.2], look: [0, 0.35, 1.4] }, btn: 'Дальше' },
-  { step: 'Обучение 4 / 4', title: 'Погнали!', text: 'Сложность бота, сетевая комната, размеры доски и армии порознь — в кнопке Меню.', cam: null, btn: 'В бой!' }
+  { step: 'Обучение 1 / 4', title: 'Твои фигуры (белые)', text: 'Это твоя армия. Цель — выбить или разнести вражеского короля.', cam: { pos: [3.8, 6.2, 8.8], look: [0, 0.5, 3.6] }, btn: 'Дальше' },
+  { step: 'Обучение 2 / 4', title: 'Соперник (чёрные)', text: 'Напротив стоит бот или второй игрок. Он отвечает на твои броски.', cam: { pos: [-4.2, 6.8, -1.6], look: [0, 0.6, -3.5] }, btn: 'Дальше' },
+  { step: 'Обучение 3 / 4', title: 'Хватай и кидай', text: 'Зажми фигуру, подними в воздух и резко кинь в толпу врага или за край доски.', cam: { pos: [0.5, 8.4, 9.2], look: [0, 0.35, 1.4] }, btn: 'Дальше' },
+  { step: 'Обучение 4 / 4', title: 'Погнали!', text: 'Режим хватания уже включён. Сложность бота, сетка и армии — в Меню.', cam: null, btn: 'В бой!' }
 ];
 let tutorialActive = false, tutorialIdx = 0;
 let tutCamPos = new THREE.Vector3(0, 14, 13), tutCamLook = new THREE.Vector3(0, 0.25, 0);
@@ -306,8 +306,8 @@ function updateTutorialUI() {
 }
 function startTutorial() {
   tutorialActive = true; tutorialIdx = 0; menuEl.classList.add('hidden'); document.body.classList.remove('menu-open');
-  controlMode = 'free';
-  document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === 'free'));
+  controlMode = 'grab';
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === 'grab'));
   initRound(); updateTutorialUI(); tutHud.classList.add('active');
 }
 function endTutorial() { tutorialActive = false; tutHud.classList.remove('active'); stopTutorialVoice(); }
@@ -541,7 +541,7 @@ function initRound() {
   const { cols, rows, scale } = readGridSettings();
   boardSys.setGridConfig(cols, rows, scale); resolveThemeForRound();
   const { boardW, halfW, halfD } = boardSys.getMetrics();
-  waitingTurn = false; turnTimer = 0; gameOver = false; turn = 0; botTimer = 0; hitstop = 0; combo = 0; boardDip = 0; sideLift = 0; camShake = 0; slowMoTimer = 0; cineZoom = 0;
+  waitingTurn = false; turnTimer = 0; botStuckTimer = 0; gameOver = false; turn = 0; botTimer = 0; hitstop = 0; combo = 0; boardDip = 0; sideLift = 0; camShake = 0; slowMoTimer = 0; cineZoom = 0;
   knightAimGroup.visible = false; selectRing.visible = false; powerBarWrap.style.opacity = '0'; overlay.style.display = 'none';
 
   const wList = buildArmyList(readTeamCounts('w'));
@@ -569,7 +569,7 @@ function initRound() {
 }
 
 function resetMenuToDefault() {
-  ruleMode = 'smash'; controlMode = 'pull'; oppMode = 'bot'; difficultyKey = 'normal'; mapChoice = 'classic'; skinChoice = 'marble'; showHpBars = false; cinemaMode = true; multiMoveEnabled = false; manualYaw = 0;
+  ruleMode = 'smash'; controlMode = 'grab'; oppMode = 'bot'; difficultyKey = 'normal'; mapChoice = 'classic'; skinChoice = 'marble'; showHpBars = false; cinemaMode = true; multiMoveEnabled = false; manualYaw = 0;
   document.getElementById('cfgCols').value = '8'; document.getElementById('cfgRows').value = '10'; document.getElementById('cfgScale').value = '1';
   for (const pre of ['w', 'b']) { document.getElementById(pre + 'Queen').value = '1'; document.getElementById(pre + 'Rook').value = '2'; document.getElementById(pre + 'Knight').value = '2'; document.getElementById(pre + 'Bishop').value = '2'; document.getElementById(pre + 'Pawn').value = '8'; }
   const setActive = (sel, attr, val) => document.querySelectorAll(sel).forEach(b => b.classList.toggle('active', b.dataset[attr] === val));
@@ -734,7 +734,7 @@ const onUp = () => {
     return;
   }
   p.grabbed = false; lastHit = null; const spd = Math.hypot(throwVx, throwVz), sc = spd > p.maxThrow ? p.maxThrow / spd : 1;
-  p.vx = throwVx * sc * 0.82; p.vz = throwVz * sc * 0.82; p.vRotY += (Math.random() - 0.5) * 6;
+  p.vx = throwVx * sc * 0.92; p.vz = throwVz * sc * 0.92; p.vRotY += (Math.random() - 0.5) * 7;
   if (controlMode !== 'free' && !multiMoveEnabled) { waitingTurn = true; turnTimer = 0; }
 };
 window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp);
@@ -909,21 +909,26 @@ function animate(now) {
 
   if (controlMode !== 'free' && !multiMoveEnabled && !tutorialActive && waitingTurn && !gameOver && !activePiece) {
     turnTimer += dt;
-    if ((moving === 0 && !anyFalling) || turnTimer > 1.45) {
+    if ((moving === 0 && !anyFalling) || turnTimer > 1.35) {
       waitingTurn = false;
       turnTimer = 0;
       turn = 1 - turn;
+      botTimer = diff.thinkDelay;
       updateUI();
-      if (!onlineActive && oppMode === 'bot' && turn === 1) botTimer = diff.thinkDelay;
     }
   }
-  if (controlMode !== 'free' && !tutorialActive && !onlineActive && oppMode === 'bot' && turn === 1 && !gameOver && !waitingTurn && !anyFalling) {
+
+  if (controlMode !== 'free' && !tutorialActive && !onlineActive && oppMode === 'bot' && turn === 1 && !gameOver && !activePiece) {
+    if (waitingTurn && moving === 0) waitingTurn = false;
     botTimer -= dt;
-    if (botTimer <= 0) {
-      const bots = pieces.filter(p => p.alive && !p.falling && p.team === 1), users = pieces.filter(p => p.alive && !p.falling && p.team === 0);
+    botStuckTimer += dt;
+    if (botTimer <= 0 || botStuckTimer > 3.2) {
+      botStuckTimer = 0;
+      const bots = pieces.filter(p => p.alive && !p.falling && p.team === 1);
+      const users = pieces.filter(p => p.alive && !p.falling && p.team === 0);
       if (bots.length && users.length) {
         const king = users.find(u => u.type === 'king');
-        const s = (king && Math.random() < diff.aimKingChance * 0.55)
+        const s = (king && Math.random() < diff.aimKingChance * 0.65)
           ? bots.reduce((best, cur) => (cur.mass > best.mass ? cur : best), bots[0])
           : bots[Math.floor(Math.random() * bots.length)];
 
@@ -936,26 +941,36 @@ function animate(now) {
             if (Math.random() > diff.chessRandom) {
               pick = candidates.reduce((best, cur) => {
                 const occ = findPieceAtCell(cur[0], cur[1], s);
-                const scoreCur = (occ && occ.team !== s.team ? (occ.type === 'king' ? 100 : 25) : 0) - (king ? Math.hypot(gridToWorld(cur[0], cur[1]).x - king.x, gridToWorld(cur[0], cur[1]).z - king.z) : 0);
+                const scoreCur = (occ && occ.team !== s.team ? (occ.type === 'king' ? 120 : 35) : 0) - (king ? Math.hypot(gridToWorld(cur[0], cur[1]).x - king.x, gridToWorld(cur[0], cur[1]).z - king.z) : 0);
                 const occB = findPieceAtCell(best[0], best[1], s);
-                const scoreBest = (occB && occB.team !== s.team ? (occB.type === 'king' ? 100 : 25) : 0) - (king ? Math.hypot(gridToWorld(best[0], best[1]).x - king.x, gridToWorld(best[0], best[1]).z - king.z) : 0);
+                const scoreBest = (occB && occB.team !== s.team ? (occB.type === 'king' ? 120 : 35) : 0) - (king ? Math.hypot(gridToWorld(best[0], best[1]).x - king.x, gridToWorld(best[0], best[1]).z - king.z) : 0);
                 return scoreCur > scoreBest ? cur : best;
               }, pick);
             }
             executeChessMove(s, pick[0], pick[1]);
-          } else { waitingTurn = false; turn = 0; updateUI(); }
+          } else {
+            const t = king || users[Math.floor(Math.random() * users.length)];
+            const dx = t.x - s.x, dz = t.z - s.z, d = Math.hypot(dx, dz) || 1;
+            const sp = Math.min(s.maxThrow, 14.5 * diff.powerMul);
+            s.vx = (dx / d) * sp; s.vz = (dz / d) * sp;
+            if (!multiMoveEnabled) { waitingTurn = true; turnTimer = 0; }
+          }
         } else {
           const targetPool = (king && Math.random() < diff.aimKingChance) ? [king] : users;
           const t = targetPool[Math.floor(Math.random() * targetPool.length)];
           const dx = t.x - s.x + (Math.random() - 0.5) * diff.jitter;
           const dz = t.z - s.z + (Math.random() - 0.5) * diff.jitter;
           const d = Math.hypot(dx, dz) || 1;
-          const sp = Math.min(s.maxThrow * 0.96, (9.4 + Math.random() * 5.2) * diff.powerMul);
-          s.vx = (dx / d) * sp; s.vz = (dz / d) * sp; s.vRotY += (Math.random() - 0.5) * 6;
+          const sp = Math.min(s.maxThrow, (11.5 + Math.random() * 6.0) * diff.powerMul);
+          s.vx = (dx / d) * sp; s.vz = (dz / d) * sp; s.vRotY += (Math.random() - 0.5) * 7;
           if (!multiMoveEnabled) { waitingTurn = true; turnTimer = 0; }
         }
+      } else {
+        waitingTurn = false; turn = 0; updateUI();
       }
     }
+  } else {
+    botStuckTimer = 0;
   }
 
   const aspect = window.innerWidth / window.innerHeight;
