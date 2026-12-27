@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Шахматы 3D — v25</title>
+  <title>Шахматы для дебилов 3D — v27</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
@@ -32,10 +32,9 @@
     #powerBarWrap { position: fixed; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); left: 50%; transform: translateX(-50%); width: min(260px, 70vw); height: 9px; background: rgba(255,255,255,0.12); border-radius: 999px; overflow: hidden; z-index: 10; opacity: 0; pointer-events: none; border: 1px solid rgba(255,255,255,0.16); }
     #powerBar { width: 0%; height: 100%; background: linear-gradient(90deg, #38bdf8, #f59e0b, #ef4444); }
 
-    /* Кинематографичный туториал */
     #tutorialHud { position: fixed; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); left: 50%; transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); z-index: 30; display: none; background: rgba(9, 13, 24, 0.92); border: 1px solid rgba(251, 191, 36, 0.45); border-radius: 18px; padding: 14px 16px; backdrop-filter: blur(12px); box-shadow: 0 18px 50px rgba(0,0,0,0.65); touch-action: manipulation; }
     #tutorialHud.active { display: block; }
-    #tutStep { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #fbbf24; margin-bottom: 4px; }
+    #tutStep { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #fbbf24; }
     #tutTitle { font-size: 16px; font-weight: 800; margin: 0 0 4px; }
     #tutText { font-size: 12px; color: #cbd5e1; line-height: 1.4; margin: 0 0 12px; }
     .tut-actions { display: flex; justify-content: space-between; gap: 8px; }
@@ -43,7 +42,7 @@
 
     #menu { position: fixed; inset: 0; z-index: 25; display: flex; align-items: center; justify-content: center; padding: 14px; background: rgba(4, 5, 10, 0.88); backdrop-filter: blur(8px); touch-action: manipulation; }
     #menu.hidden { display: none; }
-    .menu-card { width: min(480px, 100%); max-height: 92dvh; overflow-y: auto; background: rgba(11, 15, 26, 0.96); border: 1px solid rgba(255,255,255,0.16); border-radius: 22px; padding: 18px; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+    .menu-card { width: min(500px, 100%); max-height: 92dvh; overflow-y: auto; background: rgba(11, 15, 26, 0.96); border: 1px solid rgba(255,255,255,0.16); border-radius: 22px; padding: 18px; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
     .menu-card button, .menu-card input, .menu-card select { touch-action: manipulation; }
     .menu-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .menu-hint { margin: 6px 0 2px; font-size: 12px; color: #94a3b8; line-height: 1.35; }
@@ -54,8 +53,14 @@
     .map-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border-radius: 12px; text-align: left; }
     .map-btn small { font-size: 10px; opacity: 0.72; }
     .cfg-input, .cfg-select { width: 100%; margin-top: 3px; background: #141a29; color: #fff; border: 1px solid rgba(255,255,255,0.18); border-radius: 7px; padding: 4px; font-size: 12px; }
+    .team-cfg { background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+    .team-cfg h4 { margin: 0 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #fde68a; }
+    .team-cfg.black h4 { color: #fb7185; }
     .cnt-box { display: flex; justify-content: space-between; align-items: center; font-size: 11px; background: rgba(255,255,255,0.04); padding: 4px 6px; border-radius: 7px; }
-    .cnt-box input { width: 40px; text-align: center; background: #141a29; color: #fff; border: 1px solid rgba(255,255,255,0.18); border-radius: 5px; padding: 2px; font-size: 12px; }
+    .cnt-box input { width: 38px; text-align: center; background: #141a29; color: #fff; border: 1px solid rgba(255,255,255,0.18); border-radius: 5px; padding: 2px; font-size: 12px; }
+    .net-box { background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+    .net-row { display: flex; gap: 6px; align-items: center; }
+    .net-status { font-size: 11px; color: #94a3b8; }
     #btnPlay { margin-top: 14px; width: 100%; padding: 13px; font-size: 15px; border-radius: 13px; background: linear-gradient(135deg, #ef4444, #f97316); }
 
     #overlay { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 10px; background: rgba(4, 5, 10, 0.86); touch-action: manipulation; }
@@ -97,7 +102,13 @@
   <div id="powerBarWrap"><div id="powerBar"></div></div>
 
   <div id="tutorialHud">
-    <div id="tutStep">Обучение 1 / 4</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+      <div id="tutStep">Обучение 1 / 4</div>
+      <div style="display:flex;gap:6px;">
+        <button id="tutVoice" class="active" type="button">🎙️ Голос</button>
+        <button id="tutRepeat" type="button">↺</button>
+      </div>
+    </div>
     <div id="tutTitle">Добро пожаловать</div>
     <div id="tutText">Сейчас покажу как тут всё ломать.</div>
     <div class="tut-actions">
@@ -109,10 +120,10 @@
   <div id="menu" class="hidden">
     <div class="menu-card">
       <div class="menu-head">
-        <h1 style="margin:0;font-size:22px;">Шахматы 3D · v25</h1>
-        <button id="btnResetMenu" type="button">Сбросить меню</button>
+        <h1 style="margin:0;font-size:21px;">Шахматы для дебилов 3D · v27</h1>
+        <button id="btnResetMenu" type="button">Сброс</button>
       </div>
-      <p class="menu-hint">Новичкам: выбери режим, нажми «Играть». В «Натяге» тяни фигуру назад и отпускай, в «Обычных» — кликай фигуру и клетку.</p>
+      <p class="menu-hint">В «Натяге» тяни фигуру назад и отпускай. В «Обычных» кликай фигуру и клетку — ладья и ферзь идут на таран.</p>
 
       <div class="sec-label">1. Как играем</div>
       <div class="grid-2">
@@ -128,7 +139,18 @@
       </div>
       <div class="grid-2">
         <button class="opp-btn active" data-opp="bot">Против бота</button>
-        <button class="opp-btn" data-opp="pvp">Вдвоём (без авто-крутки)</button>
+        <button class="opp-btn" data-opp="pvp">Вдвоём (плоская доска)</button>
+      </div>
+
+      <div class="sec-label">Мультиплеер по сети (браузер / ТГ)</div>
+      <div class="net-box">
+        <input id="netWsUrl" class="cfg-input" type="text" placeholder="wss://ваш-сервер.onrender.com" />
+        <div class="net-row">
+          <input id="netRoom" class="cfg-input" type="text" placeholder="room_abc123" />
+          <button id="btnNetConnect" type="button">Войти</button>
+          <button id="btnNetCopy" type="button">Ссылка</button>
+        </div>
+        <div id="netStatus" class="net-status">Офлайн (локально)</div>
       </div>
 
       <div class="sec-label">3. Вид и интерфейс</div>
@@ -161,18 +183,39 @@
         <button class="skin-btn" data-skin="random">Рандом</button>
       </div>
 
-      <div class="sec-label">6. Своё поле и фигуры (по умолчанию — стандарт)</div>
+      <div class="sec-label">6. Размер доски</div>
       <div class="grid-3" style="margin-bottom:6px;">
+        <button class="size-btn" data-cols="6" data-rows="8">6×8 Мини</button>
+        <button class="size-btn" data-cols="8" data-rows="8">8×8 Классика</button>
+        <button class="size-btn active" data-cols="8" data-rows="10">8×10 Замес</button>
+        <button class="size-btn" data-cols="10" data-rows="10">10×10 Большая</button>
+        <button class="size-btn" data-cols="10" data-rows="12">10×12 Арена</button>
+        <button class="size-btn" data-cols="12" data-rows="12">12×12 Мега</button>
+      </div>
+      <div class="grid-3" style="margin-bottom:8px;">
         <label style="font-size:11px;color:#cbd5e1;">Колонки <input id="cfgCols" class="cfg-input" type="number" min="4" max="12" value="8" /></label>
         <label style="font-size:11px;color:#cbd5e1;">Ряды <input id="cfgRows" class="cfg-input" type="number" min="5" max="14" value="10" /></label>
-        <label style="font-size:11px;color:#cbd5e1;">Масштаб <select id="cfgScale" class="cfg-select"><option value="0.9">0.9x</option><option value="1" selected>1.0x</option><option value="1.15">1.15x</option></select></label>
+        <label style="font-size:11px;color:#cbd5e1;">Масштаб <select id="cfgScale" class="cfg-select"><option value="0.85">0.85x</option><option value="1" selected>1.0x</option><option value="1.15">1.15x</option><option value="1.3">1.3x</option></select></label>
       </div>
-      <div class="grid-3" style="gap:5px;">
-        <label class="cnt-box">Ферзи <input id="cntQueen" type="number" min="0" max="4" value="1" /></label>
-        <label class="cnt-box">Ладьи <input id="cntRook" type="number" min="0" max="4" value="2" /></label>
-        <label class="cnt-box">Кони <input id="cntKnight" type="number" min="0" max="4" value="2" /></label>
-        <label class="cnt-box">Слоны <input id="cntBishop" type="number" min="0" max="4" value="2" /></label>
-        <label class="cnt-box">Пешки <input id="cntPawn" type="number" min="0" max="8" value="8" /></label>
+
+      <div class="sec-label">7. Армии порознь (Белые / Чёрные)</div>
+      <div class="grid-2">
+        <div class="team-cfg white">
+          <h4>Белые</h4>
+          <label class="cnt-box">Ферзи <input id="wQueen" type="number" min="0" max="4" value="1" /></label>
+          <label class="cnt-box">Ладьи <input id="wRook" type="number" min="0" max="4" value="2" /></label>
+          <label class="cnt-box">Кони <input id="wKnight" type="number" min="0" max="4" value="2" /></label>
+          <label class="cnt-box">Слоны <input id="wBishop" type="number" min="0" max="4" value="2" /></label>
+          <label class="cnt-box">Пешки <input id="wPawn" type="number" min="0" max="10" value="8" /></label>
+        </div>
+        <div class="team-cfg black">
+          <h4>Чёрные</h4>
+          <label class="cnt-box">Ферзи <input id="bQueen" type="number" min="0" max="4" value="1" /></label>
+          <label class="cnt-box">Ладьи <input id="bRook" type="number" min="0" max="4" value="2" /></label>
+          <label class="cnt-box">Кони <input id="bKnight" type="number" min="0" max="4" value="2" /></label>
+          <label class="cnt-box">Слоны <input id="bBishop" type="number" min="0" max="4" value="2" /></label>
+          <label class="cnt-box">Пешки <input id="bPawn" type="number" min="0" max="10" value="8" /></label>
+        </div>
       </div>
 
       <button id="btnPlay">Играть</button>
@@ -202,6 +245,6 @@
       } catch (_) {}
     }
   </script>
-  <script type="module" src="./js/game.js?v=25"></script>
+  <script type="module" src="./js/game.js?v=27"></script>
 </body>
 </html>
