@@ -94,12 +94,20 @@ let gyroAsked = false, parallaxX = 0, parallaxZ = 0, targetParallaxX = 0, target
 function ensureExtraControls() {
   const topBar = document.querySelector('.top-bar') || document.body;
 
-  let diffRow = document.getElementById('diffRow');
-  if (!diffRow) {
-    diffRow = document.createElement('div');
+  let diffBox = document.getElementById('diffBox');
+  if (!diffBox && menuEl) {
+    diffBox = document.createElement('div');
+    diffBox.id = 'diffBox';
+    diffBox.style.cssText = 'display:flex;flex-direction:column;gap:6px;margin:8px 0;padding:8px;border-radius:10px;background:rgba(15,23,42,0.65);border:1px solid rgba(255,255,255,0.12);';
+    const label = document.createElement('div');
+    label.textContent = 'Сложность бота';
+    label.style.cssText = 'font-size:12px;opacity:0.85;font-weight:600;';
+    diffBox.appendChild(label);
+
+    const diffRow = document.createElement('div');
     diffRow.id = 'diffRow';
     diffRow.className = 'row diff-row';
-    diffRow.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;';
+    diffRow.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;';
     for (const [key, cfg] of Object.entries(DIFFICULTIES)) {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -114,27 +122,31 @@ function ensureExtraControls() {
       };
       diffRow.appendChild(btn);
     }
-    const oppAnchor = document.querySelector('.opp-btn')?.parentElement;
-    if (oppAnchor && oppAnchor.parentElement) oppAnchor.parentElement.insertBefore(diffRow, oppAnchor.nextSibling);
-    else menuEl.prepend(diffRow);
+    diffBox.appendChild(diffRow);
+
+    const oppAnchor = document.querySelector('.opp-btn')?.closest('.row, .group, div');
+    if (oppAnchor && oppAnchor.parentElement === menuEl) oppAnchor.insertAdjacentElement('afterend', diffBox);
+    else menuEl.prepend(diffBox);
   }
 
   let btnMulti = document.getElementById('btnToggleMulti');
-  if (!btnMulti) {
+  if (!btnMulti && menuEl) {
     btnMulti = document.createElement('button');
     btnMulti.id = 'btnToggleMulti';
     btnMulti.className = 'btn';
     btnMulti.type = 'button';
     (btnToggleCinema?.parentElement || menuEl).appendChild(btnMulti);
   }
-  btnMulti.textContent = multiMoveEnabled ? 'Несколько ходов: ВКЛ' : 'Несколько ходов: ВЫКЛ';
-  btnMulti.classList.toggle('active', multiMoveEnabled);
-  btnMulti.onclick = () => {
-    multiMoveEnabled = !multiMoveEnabled;
+  if (btnMulti) {
     btnMulti.textContent = multiMoveEnabled ? 'Несколько ходов: ВКЛ' : 'Несколько ходов: ВЫКЛ';
     btnMulti.classList.toggle('active', multiMoveEnabled);
-    syncRoomState(true);
-  };
+    btnMulti.onclick = () => {
+      multiMoveEnabled = !multiMoveEnabled;
+      btnMulti.textContent = multiMoveEnabled ? 'Несколько ходов: ВКЛ' : 'Несколько ходов: ВЫКЛ';
+      btnMulti.classList.toggle('active', multiMoveEnabled);
+      syncRoomState(true);
+    };
+  }
 
   if (!btnVoiceChat) {
     btnVoiceChat = document.createElement('button');
@@ -647,7 +659,7 @@ window.addEventListener('pointermove', (e) => {
   if (controlMode === 'pull') {
     pullCur = { x: e.clientX, y: e.clientY };
     let dx = pullStart.x - e.clientX, dz = pullStart.y - e.clientY;
-    if (isSideInvertedForPull() || Math.cos(manualYaw) < -0.5) { dx = -dx; dz = -dz; }
+    if (isSideInvertedForPull()) { dx = -dx; dz = -dz; }
     const ratio = Math.min(1, Math.hypot(dx, dz) / 160);
     powerBarWrap.style.opacity = ratio > 0.08 ? '1' : '0'; powerBar.style.width = `${Math.round(ratio * 100)}%`;
     for (const d of trajDots) d.visible = false; knightAimGroup.visible = false;
@@ -672,7 +684,7 @@ const onUp = () => {
   const { halfW, halfD } = boardSys.getMetrics();
   if (controlMode === 'pull') {
     let dx = pullStart.x - pullCur.x, dz = pullStart.y - pullCur.y;
-    if (isSideInvertedForPull() || Math.cos(manualYaw) < -0.5) { dx = -dx; dz = -dz; }
+    if (isSideInvertedForPull()) { dx = -dx; dz = -dz; }
     const px = Math.hypot(dx, dz); if (px < 16) return;
     const ratio = Math.min(1, px / 160); combo = 0;
     if (p.type === 'knight') {
